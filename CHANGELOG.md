@@ -17,6 +17,11 @@ versioning for its public GitHub Action behavior.
 - `fail-on-unchecked-vulnerabilities` input to fail the step in that case. The
   default is `false`, so existing workflows keep passing
 
+### Security
+
+- upgrade the Vite development dependency to `8.3.7`, resolving
+  GHSA-p4f5-76q4-ffq7
+
 ## [1.0.4] - 2026-10-31
 
 Version `1.0.3` was prepared in `package.json` but never tagged; its changes
