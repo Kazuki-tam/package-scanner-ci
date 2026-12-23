@@ -29,6 +29,10 @@ inputs:
     description: "Lowest vulnerability severity that fails the step: off, low, moderate, high, or critical."
     required: false
     default: "high"
+  fail-on-unchecked-vulnerabilities:
+    description: "Exit with failure when vulnerabilities could not be checked for some packages, for example during a vulnerability database outage. By default the step only warns."
+    required: false
+    default: "false"
   enable-metadata-check:
     description: "Enable npm registry metadata checks (requires package.json in the request)."
     required: false
@@ -59,6 +63,9 @@ outputs:
   vulnerability-critical-count:
     description: "Number of critical severity vulnerability findings."
     value: ${{ steps.run.outputs.vulnerability-critical-count }}
+  vulnerability-unchecked-count:
+    description: "Number of packages whose vulnerabilities could not be checked."
+    value: ${{ steps.run.outputs.vulnerability-unchecked-count }}
 
 runs:
   using: "composite"
@@ -73,4 +80,5 @@ runs:
         PACKAGE_SCANNER_PACKAGE_MANAGER: ${{ inputs.package-manager }}
         PACKAGE_SCANNER_FAIL_ON_MALWARE: ${{ inputs.fail-on-malware }}
         PACKAGE_SCANNER_FAIL_ON_VULNERABILITY_SEVERITY: ${{ inputs.fail-on-vulnerability-severity }}
+        PACKAGE_SCANNER_FAIL_ON_UNCHECKED_VULNERABILITIES: ${{ inputs.fail-on-unchecked-vulnerabilities }}
         PACKAGE_SCANNER_ENABLE_METADATA_CHECK: ${{ inputs.enable-metadata-check }}

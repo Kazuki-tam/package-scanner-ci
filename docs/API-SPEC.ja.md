@@ -71,35 +71,38 @@
 
 次の inputs は `action.yml` で定義されており、Action の公開インターフェースの一部です。
 
-| Name                             | Type                                         | Required | Default   | Description                                                                                              |
-| -------------------------------- | -------------------------------------------- | -------- | --------- | -------------------------------------------------------------------------------------------------------- |
-| `working-directory`              | string                                       | No       | `.`       | `lockfile` と `package.json` を解決する基準ディレクトリです。                                            |
-| `lockfile`                       | string                                       | No       | `""`      | `working-directory` からの相対パスで指定するロックファイルです。未指定時は自動検出されます。             |
-| `package-json`                   | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する `package.json` です。未指定時は `package.json` を使います。 |
-| `package-manager`                | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | ロックファイル名から package manager を推定できない場合の任意の上書き指定です。                          |
-| `fail-on-malware`                | string                                       | No       | `"true"`  | `"false"` を指定すると、マルウェア検出時も step は成功のままになります。                                 |
-| `fail-on-vulnerability-severity` | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | step を失敗させる最小の脆弱性重大度です。`high` は `high` と `critical` を意味します。                   |
-| `enable-metadata-check`          | string                                       | No       | `"false"` | `"true"` を指定すると追加の npm metadata check を要求します。`package.json` が必要です。                 |
+| Name                                | Type                                         | Required | Default   | Description                                                                                                             |
+| ----------------------------------- | -------------------------------------------- | -------- | --------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `working-directory`                 | string                                       | No       | `.`       | `lockfile` と `package.json` を解決する基準ディレクトリです。                                                           |
+| `lockfile`                          | string                                       | No       | `""`      | `working-directory` からの相対パスで指定するロックファイルです。未指定時は自動検出されます。                            |
+| `package-json`                      | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する `package.json` です。未指定時は `package.json` を使います。                |
+| `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | ロックファイル名から package manager を推定できない場合の任意の上書き指定です。                                         |
+| `fail-on-malware`                   | string                                       | No       | `"true"`  | `"false"` を指定すると、マルウェア検出時も step は成功のままになります。                                                |
+| `fail-on-vulnerability-severity`    | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | step を失敗させる最小の脆弱性重大度です。`high` は `high` と `critical` を意味します。                                  |
+| `fail-on-unchecked-vulnerabilities` | string                                       | No       | `"false"` | `"true"` を指定すると、脆弱性を確認できなかったパッケージがあるときに step が失敗します。それ以外は警告だけを出します。 |
+| `enable-metadata-check`             | string                                       | No       | `"false"` | `"true"` を指定すると追加の npm metadata check を要求します。`package.json` が必要です。                                |
 
 ## 6. 公開 Outputs
 
 この Action は次の outputs を公開します。
 
-| Name                           | Type   | Description                   |
-| ------------------------------ | ------ | ----------------------------- |
-| `analysis-id`                  | string | サービスが返した analysis ID  |
-| `malware-count`                | string | マルウェア検出件数            |
-| `vulnerability-count`          | string | 脆弱性検出件数                |
-| `vulnerability-unknown-count`  | string | 重大度不明の脆弱性件数        |
-| `vulnerability-low-count`      | string | `low` 重大度の脆弱性件数      |
-| `vulnerability-moderate-count` | string | `moderate` 重大度の脆弱性件数 |
-| `vulnerability-high-count`     | string | `high` 重大度の脆弱性件数     |
-| `vulnerability-critical-count` | string | `critical` 重大度の脆弱性件数 |
+| Name                            | Type   | Description                          |
+| ------------------------------- | ------ | ------------------------------------ |
+| `analysis-id`                   | string | サービスが返した analysis ID         |
+| `malware-count`                 | string | マルウェア検出件数                   |
+| `vulnerability-count`           | string | 脆弱性検出件数                       |
+| `vulnerability-unknown-count`   | string | 重大度不明の脆弱性件数               |
+| `vulnerability-low-count`       | string | `low` 重大度の脆弱性件数             |
+| `vulnerability-moderate-count`  | string | `moderate` 重大度の脆弱性件数        |
+| `vulnerability-high-count`      | string | `high` 重大度の脆弱性件数            |
+| `vulnerability-critical-count`  | string | `critical` 重大度の脆弱性件数        |
+| `vulnerability-unchecked-count` | string | 脆弱性を確認できなかったパッケージ数 |
 
 補足:
 
 - これらの値は `GITHUB_OUTPUT` を通じて書き込まれます。
 - `vulnerability-count` は、レスポンスに summary があればそこから導出し、なければ返却された脆弱性配列の長さにフォールバックします。
+- `vulnerability-unchecked-count` は、脆弱性データベースから回答を得られなかったパッケージの件数です。`vulnerability-count` には含まれません。1 件以上ある場合、Action は workflow の警告も出します。
 - 重大度別件数は正規化済みの脆弱性重大度から算出されます。
 - `GITHUB_STEP_SUMMARY` が利用可能な場合は、人が読みやすい CI 出力として Markdown の要約表も書き込みます。
 
@@ -180,6 +183,7 @@ Accept: application/json
 - 解析リクエストが 120 秒のタイムアウトを超えた、またはレスポンスを受け取る前に失敗した
 - `fail-on-vulnerability-severity` 以上の脆弱性が返された
 - マルウェアが検出され、かつ `fail-on-malware` が `"false"` ではない
+- 脆弱性を確認できなかったパッケージがあり、かつ `fail-on-unchecked-vulnerabilities` が `"true"` である
 
 代表的なエラーメッセージ:
 
@@ -197,6 +201,7 @@ Accept: application/json
 - `PackageScanner: request failed before a response was received.`
 - `PackageScanner: blocking vulnerabilities detected at or above high: 1`
 - `PackageScanner: malicious packages detected: 1`
+- `PackageScanner: vulnerabilities could not be checked for packages: 1`
 
 ## 10. Action が利用するレスポンス契約
 
@@ -211,7 +216,8 @@ Action は、次の値を提供しうる JSON レスポンスを想定してい�
   "vulnerabilities": [],
   "summary": {
     "total": 0,
-    "vulnerabilityCount": 0
+    "vulnerabilityCount": 0,
+    "vulnerabilityUncheckedCount": 0
   }
 }
 ```
@@ -222,6 +228,7 @@ Action における利用方法:
 - `malware.length` -> `malware-count`
 - `summary.vulnerabilityCount` が 0 以上の整数である場合はその値、それ以外は `vulnerabilities.length` -> `vulnerability-count`
 - 正規化済みの重大度バケット -> `vulnerability-unknown-count`、`vulnerability-low-count`、`vulnerability-moderate-count`、`vulnerability-high-count`、`vulnerability-critical-count`
+- `summary.vulnerabilityUncheckedCount` が 0 以上の整数である場合はその値、それ以外は `0` -> `vulnerability-unchecked-count`。すべて確認できた場合、サービスはこのフィールドを省略します
 - `summary.total` -> コンソール要約のみに利用し、正式な Action output には含めない
 
 この Action の利用者は、バックエンドレスポンス全体ではなく、文書化された outputs に依存してください。

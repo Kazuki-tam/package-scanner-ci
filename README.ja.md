@@ -14,6 +14,7 @@ PackageScanner CI API に送信するための GitHub Action です。
 - チェックアウト済みワークスペースから `package.json` と対応ロックファイルを読み取ります
 - それらの生データを `POST https://www.package-scanner.dev/api/ci/analyze` に送信します
 - `analysis-id`、`malware-count`、`vulnerability-count`、および重大度別の脆弱性件数を出力します
+- 脆弱性を確認できなかったパッケージがあるときに警告を出します
 - デフォルトでは、マルウェアまたは `high` / `critical` の脆弱性が見つかったときに step を失敗させます
 
 この Action 自体がローカルで依存関係を解析するわけではありません。PackageScanner サービス向けの薄い CI クライアントとして動作します。
@@ -61,15 +62,16 @@ jobs:
 
 ## Inputs
 
-| Input                            | 説明                                                                                                                                                                                |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `working-directory`              | ロックファイルと `package.json` を解決する基準ディレクトリです。デフォルトは `.` です。                                                                                             |
-| `lockfile`                       | `working-directory` からの相対パスで指定する任意のロックファイルです。未指定時は `package-lock.json`、`pnpm-lock.yaml`、`pnpm-lock.yml`、`yarn.lock`、`bun.lock` を自動検出します。 |
-| `package-json`                   | `working-directory` からの相対パスで指定する任意の `package.json` です。ファイルが存在する場合はデフォルトで `package.json` を読みます。                                            |
-| `package-manager`                | ロックファイル名から判定できない場合に `npm`、`pnpm`、`yarn`、`bun` を明示指定します。                                                                                              |
-| `fail-on-malware`                | マルウェアが見つかっても step を成功扱いにしたい場合は `false` を指定します。デフォルトは `true` です。                                                                             |
-| `fail-on-vulnerability-severity` | step を失敗させる最小の脆弱性重大度です。`off`、`low`、`moderate`、`high`、`critical` を指定でき、デフォルトは `high` です。                                                        |
-| `enable-metadata-check`          | npm メタデータの追加チェックを含める場合は `true` を指定します。`package.json` が必要です。デフォルトは `false` です。                                                              |
+| Input                               | 説明                                                                                                                                                                                |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `working-directory`                 | ロックファイルと `package.json` を解決する基準ディレクトリです。デフォルトは `.` です。                                                                                             |
+| `lockfile`                          | `working-directory` からの相対パスで指定する任意のロックファイルです。未指定時は `package-lock.json`、`pnpm-lock.yaml`、`pnpm-lock.yml`、`yarn.lock`、`bun.lock` を自動検出します。 |
+| `package-json`                      | `working-directory` からの相対パスで指定する任意の `package.json` です。ファイルが存在する場合はデフォルトで `package.json` を読みます。                                            |
+| `package-manager`                   | ロックファイル名から判定できない場合に `npm`、`pnpm`、`yarn`、`bun` を明示指定します。                                                                                              |
+| `fail-on-malware`                   | マルウェアが見つかっても step を成功扱いにしたい場合は `false` を指定します。デフォルトは `true` です。                                                                             |
+| `fail-on-vulnerability-severity`    | step を失敗させる最小の脆弱性重大度です。`off`、`low`、`moderate`、`high`、`critical` を指定でき、デフォルトは `high` です。                                                        |
+| `fail-on-unchecked-vulnerabilities` | 脆弱性を確認できなかったパッケージがあるときに step を失敗させたい場合は `true` を指定します。デフォルトは `false` で、警告だけを出します。                                         |
+| `enable-metadata-check`             | npm メタデータの追加チェックを含める場合は `true` を指定します。`package.json` が必要です。デフォルトは `false` です。                                                              |
 
 ## Outputs
 
@@ -81,6 +83,7 @@ jobs:
 - `vulnerability-moderate-count`
 - `vulnerability-high-count`
 - `vulnerability-critical-count`
+- `vulnerability-unchecked-count`
 
 `GITHUB_STEP_SUMMARY` が利用可能な場合、この Action は GitHub Actions の job summary に Markdown の要約も書き込みます。
 
@@ -96,6 +99,7 @@ PR コメントに使う例:
     VULNERABILITY_MODERATE_COUNT: ${{ steps.scan.outputs.vulnerability-moderate-count }}
     VULNERABILITY_HIGH_COUNT: ${{ steps.scan.outputs.vulnerability-high-count }}
     VULNERABILITY_CRITICAL_COUNT: ${{ steps.scan.outputs.vulnerability-critical-count }}
+    VULNERABILITY_UNCHECKED_COUNT: ${{ steps.scan.outputs.vulnerability-unchecked-count }}
   with:
     script: |
       const body = [
@@ -106,6 +110,7 @@ PR コメントに使う例:
         `- Moderate: ${process.env.VULNERABILITY_MODERATE_COUNT}`,
         `- High: ${process.env.VULNERABILITY_HIGH_COUNT}`,
         `- Critical: ${process.env.VULNERABILITY_CRITICAL_COUNT}`,
+        `- Not checked: ${process.env.VULNERABILITY_UNCHECKED_COUNT}`,
       ].join("\n");
       await github.rest.issues.createComment({
         owner: context.repo.owner,
@@ -129,6 +134,14 @@ PR コメントに使う例:
 - `moderate`: `moderate`、`high`、`critical` で失敗させる
 - `high`: `high` または `critical` で失敗させる
 - `critical`: `critical` のみで失敗させる
+
+### 脆弱性を確認できなかったパッケージ
+
+脆弱性データベースが応答しない場合、対象パッケージに脆弱性があるかどうかは判定できません。これらは `vulnerability-count` に含まれないため、`vulnerability-count` が `0` でも問題なしとは限りません。Action は workflow の実行結果と job summary に警告を出し、件数を `vulnerability-unchecked-count` に出力します。マルウェアの確認には影響しません。
+
+データベースの障害で CI が止まらないように、デフォルトでは step は成功します。失敗させたい場合は `fail-on-unchecked-vulnerabilities: "true"` を指定してください。
+
+### Outputs の活用
 
 重大度別の出力があるため、PR コメント、Slack 通知、独自のデプロイゲートなどに流用しやすくなっています。
 

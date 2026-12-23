@@ -7,6 +7,14 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+### Added
+
+- `vulnerability-unchecked-count` output, a workflow warning, and a job summary
+  entry for packages whose vulnerabilities could not be checked because the
+  vulnerability database did not respond; such scans used to pass with no notice
+- `fail-on-unchecked-vulnerabilities` input to fail the step in that case. The
+  default is `false`, so existing workflows keep passing
+
 ## [1.0.4] - 2026-10-31
 
 Version `1.0.3` was prepared in `package.json` but never tagged; its changes

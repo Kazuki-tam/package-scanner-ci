@@ -40,6 +40,7 @@ jobs:
           VULNERABILITY_MODERATE_COUNT: ${{ steps.scan.outputs.vulnerability-moderate-count }}
           VULNERABILITY_HIGH_COUNT: ${{ steps.scan.outputs.vulnerability-high-count }}
           VULNERABILITY_CRITICAL_COUNT: ${{ steps.scan.outputs.vulnerability-critical-count }}
+          VULNERABILITY_UNCHECKED_COUNT: ${{ steps.scan.outputs.vulnerability-unchecked-count }}
         run: |
           echo "analysis=${ANALYSIS_ID}"
           echo "malware=${MALWARE_COUNT}"
@@ -49,3 +50,4 @@ jobs:
           echo "moderate=${VULNERABILITY_MODERATE_COUNT}"
           echo "high=${VULNERABILITY_HIGH_COUNT}"
           echo "critical=${VULNERABILITY_CRITICAL_COUNT}"
+          echo "unchecked=${VULNERABILITY_UNCHECKED_COUNT}"

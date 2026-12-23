@@ -48,11 +48,13 @@ export function writeGitHubOutputs(
     malwareCount,
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
+    vulnerabilityUncheckedCount,
   }: {
     analysisId: string;
     malwareCount: number;
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
+    vulnerabilityUncheckedCount: number;
   },
   { appendFileSync = fs.appendFileSync }: { appendFileSync?: typeof fs.appendFileSync } = {},
 ): void {
@@ -68,6 +70,7 @@ export function writeGitHubOutputs(
       `vulnerability-${severity}-count`,
       vulnerabilitySeverityCounts[severity],
     ]),
+    ["vulnerability-unchecked-count", vulnerabilityUncheckedCount],
   ];
 
   for (const [name, value] of entries) {
@@ -82,6 +85,8 @@ export interface CiAnalyzeSuccessResponse {
   summary?: {
     total?: number;
     vulnerabilityCount?: number;
+    /** Packages the vulnerability database gave no answer for. Omitted when all were checked. */
+    vulnerabilityUncheckedCount?: number;
   };
 }
 
@@ -92,6 +97,7 @@ export interface ParsedCiAnalyzeResult {
   vulnerabilities: unknown[];
   vulnerabilityCount: number;
   vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
+  vulnerabilityUncheckedCount: number;
   totalPackages: number | null;
 }
 
@@ -130,16 +136,20 @@ export function writeGitHubStepSummary(
     malwareCount,
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
+    vulnerabilityUncheckedCount,
     totalPackages,
     failOnMalware,
+    failOnUnchecked,
     vulnerabilityThreshold,
   }: {
     analysisId: string;
     malwareCount: number;
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
+    vulnerabilityUncheckedCount: number;
     totalPackages: number | null;
     failOnMalware: boolean;
+    failOnUnchecked: boolean;
     vulnerabilityThreshold: VulnerabilitySeverityThreshold;
   },
   { appendFileSync = fs.appendFileSync }: { appendFileSync?: typeof fs.appendFileSync } = {},
@@ -162,8 +172,16 @@ export function writeGitHubStepSummary(
     `| Moderate | ${vulnerabilitySeverityCounts.moderate} |`,
     `| High | ${vulnerabilitySeverityCounts.high} |`,
     `| Critical | ${vulnerabilitySeverityCounts.critical} |`,
+    `| Vulnerabilities not checked | ${vulnerabilityUncheckedCount} |`,
     "",
-    `Blocking policy: malware ${failOnMalware ? "enabled" : "disabled"}, vulnerabilities at or above \`${vulnerabilityThreshold}\`.`,
+    ...(vulnerabilityUncheckedCount > 0
+      ? [
+          "> [!WARNING]",
+          `> The vulnerability database did not respond for ${vulnerabilityUncheckedCount} packages. Re-run the scan before treating them as clean.`,
+          "",
+        ]
+      : []),
+    `Blocking policy: malware ${failOnMalware ? "enabled" : "disabled"}, vulnerabilities at or above \`${vulnerabilityThreshold}\`, unchecked packages ${failOnUnchecked ? "enabled" : "disabled"}.`,
     "",
   ];
 
@@ -187,6 +205,7 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
     vulnerabilities,
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
+    vulnerabilityUncheckedCount: readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0,
     totalPackages: readNonNegativeInteger(summary?.total) ?? null,
   };
 }

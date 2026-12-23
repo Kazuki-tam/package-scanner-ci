@@ -18,7 +18,7 @@ function toSafeGitHubSummaryValue(value) {
         .replace(/'/g, "&#39;")
         .replace(/\|/g, "&#124;");
 }
-export function writeGitHubOutputs(outputPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, }, { appendFileSync = fs.appendFileSync } = {}) {
+export function writeGitHubOutputs(outputPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, }, { appendFileSync = fs.appendFileSync } = {}) {
     if (!outputPath) {
         return;
     }
@@ -30,6 +30,7 @@ export function writeGitHubOutputs(outputPath, { analysisId, malwareCount, vulne
             `vulnerability-${severity}-count`,
             vulnerabilitySeverityCounts[severity],
         ]),
+        ["vulnerability-unchecked-count", vulnerabilityUncheckedCount],
     ];
     for (const [name, value] of entries) {
         appendFileSync(outputPath, `${name}=${toSafeGitHubOutputValue(name, value)}\n`);
@@ -56,7 +57,7 @@ function readNonNegativeInteger(value) {
     }
     return value;
 }
-export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, totalPackages, failOnMalware, vulnerabilityThreshold, }, { appendFileSync = fs.appendFileSync } = {}) {
+export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, }, { appendFileSync = fs.appendFileSync } = {}) {
     if (!summaryPath) {
         return;
     }
@@ -74,8 +75,16 @@ export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, 
         `| Moderate | ${vulnerabilitySeverityCounts.moderate} |`,
         `| High | ${vulnerabilitySeverityCounts.high} |`,
         `| Critical | ${vulnerabilitySeverityCounts.critical} |`,
+        `| Vulnerabilities not checked | ${vulnerabilityUncheckedCount} |`,
         "",
-        `Blocking policy: malware ${failOnMalware ? "enabled" : "disabled"}, vulnerabilities at or above \`${vulnerabilityThreshold}\`.`,
+        ...(vulnerabilityUncheckedCount > 0
+            ? [
+                "> [!WARNING]",
+                `> The vulnerability database did not respond for ${vulnerabilityUncheckedCount} packages. Re-run the scan before treating them as clean.`,
+                "",
+            ]
+            : []),
+        `Blocking policy: malware ${failOnMalware ? "enabled" : "disabled"}, vulnerabilities at or above \`${vulnerabilityThreshold}\`, unchecked packages ${failOnUnchecked ? "enabled" : "disabled"}.`,
         "",
     ];
     appendFileSync(summaryPath, `${lines.join("\n")}\n`);
@@ -95,6 +104,7 @@ export function parseCiAnalyzeSuccessResponse(result) {
         vulnerabilities,
         vulnerabilityCount,
         vulnerabilitySeverityCounts,
+        vulnerabilityUncheckedCount: readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0,
         totalPackages: readNonNegativeInteger(summary?.total) ?? null,
     };
 }

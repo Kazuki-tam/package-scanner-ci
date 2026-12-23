@@ -71,6 +71,7 @@ jobs:
 - `package.json` が存在すれば読み取る
 - マルウェアが見つかると失敗する
 - 重大度 `high` または `critical` の脆弱性が見つかると失敗する
+- 脆弱性を確認できなかったパッケージがあると警告を出す（失敗はしない）
 
 ## よくある設定
 
@@ -139,6 +140,21 @@ monorepo やサブフォルダ配置のアプリで最もよくある設定で�
     fail-on-malware: "false"
 ```
 
+### 確認できなかったパッケージがあるときに失敗させる
+
+脆弱性データベースが応答しない場合、対象パッケージに脆弱性があるかどうかは判定できません。これらは `vulnerability-count` に含まれないため、`vulnerability-count` が `0` でも問題なしとは限りません。Action は workflow の実行結果と job summary に警告を出し、件数を `vulnerability-unchecked-count` に出力します。マルウェアの確認には影響しません。
+
+データベースの障害で CI が止まらないように、デフォルトでは step は成功します。
+
+すべてのパッケージの確認を必須にしたい場合は、次のように設定します。
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    fail-on-unchecked-vulnerabilities: "true"
+```
+
 ### メタデータチェックを有効にする
 
 追加の npm メタデータチェックを要求する場合は `enable-metadata-check: "true"` を指定します。これには `package.json` が必要です。
@@ -162,6 +178,7 @@ monorepo やサブフォルダ配置のアプリで最もよくある設定で�
 - `vulnerability-moderate-count`
 - `vulnerability-high-count`
 - `vulnerability-critical-count`
+- `vulnerability-unchecked-count`
 
 後続 step でレポートやワークフロー制御に利用できます。
 
@@ -176,6 +193,7 @@ monorepo やサブフォルダ配置のアプリで最もよくある設定で�
     VULNERABILITY_UNKNOWN_COUNT: ${{ steps.scan.outputs.vulnerability-unknown-count }}
     VULNERABILITY_HIGH_COUNT: ${{ steps.scan.outputs.vulnerability-high-count }}
     VULNERABILITY_CRITICAL_COUNT: ${{ steps.scan.outputs.vulnerability-critical-count }}
+    VULNERABILITY_UNCHECKED_COUNT: ${{ steps.scan.outputs.vulnerability-unchecked-count }}
   run: |
     echo "analysis=${ANALYSIS_ID}"
     echo "malware=${MALWARE_COUNT}"
@@ -183,6 +201,7 @@ monorepo やサブフォルダ配置のアプリで最もよくある設定で�
     echo "unknown=${VULNERABILITY_UNKNOWN_COUNT}"
     echo "high=${VULNERABILITY_HIGH_COUNT}"
     echo "critical=${VULNERABILITY_CRITICAL_COUNT}"
+    echo "unchecked=${VULNERABILITY_UNCHECKED_COUNT}"
 ```
 
 `GITHUB_STEP_SUMMARY` が利用可能な場合、この Action は GitHub Actions の job summary に Markdown の要約も書き込みます。
@@ -287,6 +306,7 @@ Action がロックファイルや `package.json` を見つけられないと報
 
 - ブロッキング対象の脆弱性しきい値
 - マルウェア検出
+- 確認できなかったパッケージ（`fail-on-unchecked-vulnerabilities` が `"true"` の場合）。時間をおいて job を再実行してください
 - ネットワークまたは API エラー
 - GitHub workspace 外を指す不正なファイルパス
 

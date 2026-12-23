@@ -13,5 +13,6 @@ export type { CiAnalyzeSuccessResponse, ParsedCiAnalyzeResult, VulnerabilitySeve
 export { countVulnerabilitiesAtOrAboveSeverity, countVulnerabilitiesBySeverity, getVulnerabilitySeverity, normalizeVulnerabilitySeverityThreshold, parseCiAnalyzeSuccessResponse, VULNERABILITY_SEVERITY_ORDER, writeGitHubOutputs, writeGitHubStepSummary, } from "./infrastructure/action-outputs.js";
 export type { RunPackageScannerActionOptions, RunPackageScannerActionResult, } from "./application/run-package-scanner-action.js";
 export { runPackageScannerAction } from "./application/run-package-scanner-action.js";
+export { formatUncheckedWarning } from "./application/format-unchecked-warning.js";
 export { formatAnalysisSuccessLog } from "./application/format-success-log.js";
 //# sourceMappingURL=index.d.ts.map
