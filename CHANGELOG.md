@@ -7,6 +7,8 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
 ### Added
 
 - `vulnerability-unchecked-count` output, a workflow warning, and a job summary
@@ -90,7 +92,8 @@ is unchanged.
   `https://www.package-scanner.dev`
 - sanitize API-derived values before writing them to `GITHUB_STEP_SUMMARY`
 
-[Unreleased]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.0.4...HEAD
+[Unreleased]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.0.4...v1.1.0
 [1.0.4]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.0.2...v1.0.4
 [1.0.2]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.0.0...v1.0.1
