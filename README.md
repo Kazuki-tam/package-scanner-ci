@@ -19,6 +19,7 @@ The hosted PackageScanner service is available at
 - sends their raw contents to `POST https://www.package-scanner.dev/api/ci/analyze`
 - publishes `analysis-id`, `malware-count`, `vulnerability-count`, and
   severity-specific vulnerability counts
+- warns when vulnerabilities could not be checked for some packages
 - fails by default when malware or `high` / `critical` vulnerabilities are detected
 
 This action does not perform dependency analysis locally. It acts as a thin CI
@@ -67,15 +68,16 @@ For a step-by-step setup guide, see `docs/CONSUMER-GUIDE.md`.
 
 ## Inputs
 
-| Input                            | Description                                                                                                                                              |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `working-directory`              | Base directory for resolving lockfile and `package.json`. Default: `.`                                                                                   |
-| `lockfile`                       | Optional lockfile path relative to `working-directory`. Auto-detects `package-lock.json`, `pnpm-lock.yaml`, `pnpm-lock.yml`, `yarn.lock`, or `bun.lock`. |
-| `package-json`                   | Optional `package.json` path relative to `working-directory`. Defaults to `package.json` when that file exists.                                          |
-| `package-manager`                | `npm`, `pnpm`, `yarn`, or `bun` when it cannot be inferred from the lockfile name.                                                                       |
-| `fail-on-malware`                | Set to `false` to keep the step green even when malware is found. Default: `true`.                                                                       |
-| `fail-on-vulnerability-severity` | Lowest vulnerability severity that fails the step: `off`, `low`, `moderate`, `high`, or `critical`. Default: `high`.                                     |
-| `enable-metadata-check`          | Set to `true` to include npm metadata checks. Requires `package.json`. Default: `false`.                                                                 |
+| Input                               | Description                                                                                                                                              |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `working-directory`                 | Base directory for resolving lockfile and `package.json`. Default: `.`                                                                                   |
+| `lockfile`                          | Optional lockfile path relative to `working-directory`. Auto-detects `package-lock.json`, `pnpm-lock.yaml`, `pnpm-lock.yml`, `yarn.lock`, or `bun.lock`. |
+| `package-json`                      | Optional `package.json` path relative to `working-directory`. Defaults to `package.json` when that file exists.                                          |
+| `package-manager`                   | `npm`, `pnpm`, `yarn`, or `bun` when it cannot be inferred from the lockfile name.                                                                       |
+| `fail-on-malware`                   | Set to `false` to keep the step green even when malware is found. Default: `true`.                                                                       |
+| `fail-on-vulnerability-severity`    | Lowest vulnerability severity that fails the step: `off`, `low`, `moderate`, `high`, or `critical`. Default: `high`.                                     |
+| `fail-on-unchecked-vulnerabilities` | Set to `true` to fail the step when vulnerabilities could not be checked for some packages. By default the step only warns. Default: `false`.            |
+| `enable-metadata-check`             | Set to `true` to include npm metadata checks. Requires `package.json`. Default: `false`.                                                                 |
 
 ## Outputs
 
@@ -87,6 +89,7 @@ For a step-by-step setup guide, see `docs/CONSUMER-GUIDE.md`.
 - `vulnerability-moderate-count`
 - `vulnerability-high-count`
 - `vulnerability-critical-count`
+- `vulnerability-unchecked-count`
 
 The action also writes a Markdown summary to the GitHub Actions job summary when
 `GITHUB_STEP_SUMMARY` is available.
@@ -103,6 +106,7 @@ Example PR comment usage:
     VULNERABILITY_MODERATE_COUNT: ${{ steps.scan.outputs.vulnerability-moderate-count }}
     VULNERABILITY_HIGH_COUNT: ${{ steps.scan.outputs.vulnerability-high-count }}
     VULNERABILITY_CRITICAL_COUNT: ${{ steps.scan.outputs.vulnerability-critical-count }}
+    VULNERABILITY_UNCHECKED_COUNT: ${{ steps.scan.outputs.vulnerability-unchecked-count }}
   with:
     script: |
       const body = [
@@ -113,6 +117,7 @@ Example PR comment usage:
         `- Moderate: ${process.env.VULNERABILITY_MODERATE_COUNT}`,
         `- High: ${process.env.VULNERABILITY_HIGH_COUNT}`,
         `- Critical: ${process.env.VULNERABILITY_CRITICAL_COUNT}`,
+        `- Not checked: ${process.env.VULNERABILITY_UNCHECKED_COUNT}`,
       ].join("\n");
       await github.rest.issues.createComment({
         owner: context.repo.owner,
@@ -136,6 +141,19 @@ You can tune vulnerability-based failures with `fail-on-vulnerability-severity`:
 - `moderate`: fail on `moderate`, `high`, or `critical`
 - `high`: fail on `high` or `critical`
 - `critical`: fail only on `critical`
+
+### Packages That Could Not Be Checked
+
+If the vulnerability database does not respond, PackageScanner cannot tell
+whether the affected packages have vulnerabilities. They are not counted in
+`vulnerability-count`, so `vulnerability-count: 0` alone does not mean the scan
+is clean. The action writes a warning to the workflow run and the job summary,
+and sets `vulnerability-unchecked-count`. Malware checks are not affected.
+
+The step still passes by default, so that a database outage does not stop your
+CI. Set `fail-on-unchecked-vulnerabilities: "true"` to fail it instead.
+
+### Using The Outputs
 
 These severity-specific outputs make it easy to drive PR comments, Slack
 notifications, or custom deployment gates from workflow logic.

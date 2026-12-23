@@ -8,5 +8,6 @@ export { getTrimmedEnv, readFileIfExists, resolveLockfileInput, resolvePackageJs
 export { ANALYZE_REQUEST_TIMEOUT_MS, createRequestFailedMessage, DEFAULT_API_BASE_URL, createRequestBody, getApiUrl, parseJsonResponseText, postAnalyzeRequest, } from "./infrastructure/ci-api.js";
 export { countVulnerabilitiesAtOrAboveSeverity, countVulnerabilitiesBySeverity, getVulnerabilitySeverity, normalizeVulnerabilitySeverityThreshold, parseCiAnalyzeSuccessResponse, VULNERABILITY_SEVERITY_ORDER, writeGitHubOutputs, writeGitHubStepSummary, } from "./infrastructure/action-outputs.js";
 export { runPackageScannerAction } from "./application/run-package-scanner-action.js";
+export { formatUncheckedWarning } from "./application/format-unchecked-warning.js";
 export { formatAnalysisSuccessLog } from "./application/format-success-log.js";
 //# sourceMappingURL=index.js.map

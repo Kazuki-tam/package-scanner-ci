@@ -74,6 +74,8 @@ By default, the Action:
 - reads `package.json` when it exists
 - fails when malware is found
 - fails when a vulnerability with severity `high` or `critical` is found
+- warns, but does not fail, when vulnerabilities could not be checked for some
+  packages
 
 ## Common Configuration
 
@@ -145,6 +147,26 @@ If you want the scan to report malware without blocking the workflow, set:
     fail-on-malware: "false"
 ```
 
+### Fail When Packages Could Not Be Checked
+
+If the vulnerability database does not respond, PackageScanner cannot tell
+whether the affected packages have vulnerabilities. They are not counted in
+`vulnerability-count`, so `vulnerability-count: 0` alone does not mean the scan
+is clean. The action writes a warning to the workflow run and the job summary,
+and sets `vulnerability-unchecked-count`. Malware checks are not affected.
+
+The step still passes by default, so that a database outage does not stop your
+CI.
+
+If your policy requires a complete scan, set:
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    fail-on-unchecked-vulnerabilities: "true"
+```
+
 ### Enable Metadata Checks
 
 Set `enable-metadata-check: "true"` to request additional npm metadata checks.
@@ -169,6 +191,7 @@ The Action exposes the following outputs:
 - `vulnerability-moderate-count`
 - `vulnerability-high-count`
 - `vulnerability-critical-count`
+- `vulnerability-unchecked-count`
 
 You can use them in later steps for reporting or workflow decisions.
 
@@ -183,6 +206,7 @@ Example:
     VULNERABILITY_UNKNOWN_COUNT: ${{ steps.scan.outputs.vulnerability-unknown-count }}
     VULNERABILITY_HIGH_COUNT: ${{ steps.scan.outputs.vulnerability-high-count }}
     VULNERABILITY_CRITICAL_COUNT: ${{ steps.scan.outputs.vulnerability-critical-count }}
+    VULNERABILITY_UNCHECKED_COUNT: ${{ steps.scan.outputs.vulnerability-unchecked-count }}
   run: |
     echo "analysis=${ANALYSIS_ID}"
     echo "malware=${MALWARE_COUNT}"
@@ -190,6 +214,7 @@ Example:
     echo "unknown=${VULNERABILITY_UNKNOWN_COUNT}"
     echo "high=${VULNERABILITY_HIGH_COUNT}"
     echo "critical=${VULNERABILITY_CRITICAL_COUNT}"
+    echo "unchecked=${VULNERABILITY_UNCHECKED_COUNT}"
 ```
 
 The Action also writes a Markdown summary to the GitHub Actions job summary when
@@ -301,6 +326,8 @@ Check whether the failure came from:
 
 - a blocking vulnerability threshold
 - malware detection
+- packages that could not be checked, when
+  `fail-on-unchecked-vulnerabilities` is `"true"`; re-run the job later
 - a network or API error
 - an invalid file path outside the GitHub workspace
 

@@ -9,6 +9,7 @@ export interface RunPackageScannerActionOptions {
     fsModule?: typeof fs;
     pathModule?: typeof path;
     requestTimeoutMs?: number;
+    writeStdout?: (message: string) => void;
 }
-export declare function runPackageScannerAction({ env, cwd, fetchImpl, fsModule, pathModule, requestTimeoutMs, }?: RunPackageScannerActionOptions): Promise<RunPackageScannerActionResult>;
+export declare function runPackageScannerAction({ env, cwd, fetchImpl, fsModule, pathModule, requestTimeoutMs, writeStdout, }?: RunPackageScannerActionOptions): Promise<RunPackageScannerActionResult>;
 //# sourceMappingURL=run-package-scanner-action.d.ts.map

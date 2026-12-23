@@ -58,4 +58,5 @@ export type {
   RunPackageScannerActionResult,
 } from "./application/run-package-scanner-action.js";
 export { runPackageScannerAction } from "./application/run-package-scanner-action.js";
+export { formatUncheckedWarning } from "./application/format-unchecked-warning.js";
 export { formatAnalysisSuccessLog } from "./application/format-success-log.js";

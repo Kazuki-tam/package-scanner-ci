@@ -9,6 +9,7 @@ import {
   countVulnerabilitiesBySeverity,
   createRequestBody,
   formatAnalysisSuccessLog,
+  formatUncheckedWarning,
   getVulnerabilitySeverity,
   getApiUrl,
   normalizeVulnerabilitySeverityThreshold,
@@ -408,6 +409,7 @@ describe("package-scanner action helper", () => {
         high: 0,
         critical: 0,
       },
+      vulnerabilityUncheckedCount: 0,
       totalPackages: 4,
     });
     expect(fsModule.writes).toEqual([
@@ -419,6 +421,7 @@ describe("package-scanner action helper", () => {
       { path: "/tmp/github-output.txt", value: "vulnerability-moderate-count=0\n" },
       { path: "/tmp/github-output.txt", value: "vulnerability-high-count=0\n" },
       { path: "/tmp/github-output.txt", value: "vulnerability-critical-count=0\n" },
+      { path: "/tmp/github-output.txt", value: "vulnerability-unchecked-count=0\n" },
     ]);
   });
 
@@ -465,7 +468,7 @@ describe("package-scanner action helper", () => {
     expect(fsModule.writes).toContainEqual({
       path: "/tmp/step-summary.md",
       value:
-        "## PackageScanner summary\n\n| Metric | Value |\n| --- | ---: |\n| Analysis ID | <code>an_summary</code> |\n| Packages scanned | 3 |\n| Malware findings | 0 |\n| Vulnerabilities | 4 |\n| Unknown | 1 |\n| Low | 1 |\n| Moderate | 1 |\n| High | 0 |\n| Critical | 1 |\n\nBlocking policy: malware disabled, vulnerabilities at or above `off`.\n\n",
+        "## PackageScanner summary\n\n| Metric | Value |\n| --- | ---: |\n| Analysis ID | <code>an_summary</code> |\n| Packages scanned | 3 |\n| Malware findings | 0 |\n| Vulnerabilities | 4 |\n| Unknown | 1 |\n| Low | 1 |\n| Moderate | 1 |\n| High | 0 |\n| Critical | 1 |\n| Vulnerabilities not checked | 0 |\n\nBlocking policy: malware disabled, vulnerabilities at or above `off`, unchecked packages disabled.\n\n",
     });
   });
 
@@ -500,7 +503,7 @@ describe("package-scanner action helper", () => {
     expect(fsModule.writes).toContainEqual({
       path: "/tmp/step-summary.md",
       value:
-        "## PackageScanner summary\n\n| Metric | Value |\n| --- | ---: |\n| Analysis ID | <code>bad&#124;id &lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;</code> |\n| Packages scanned | 1 |\n| Malware findings | 0 |\n| Vulnerabilities | 0 |\n| Unknown | 0 |\n| Low | 0 |\n| Moderate | 0 |\n| High | 0 |\n| Critical | 0 |\n\nBlocking policy: malware disabled, vulnerabilities at or above `off`.\n\n",
+        "## PackageScanner summary\n\n| Metric | Value |\n| --- | ---: |\n| Analysis ID | <code>bad&#124;id &lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;</code> |\n| Packages scanned | 1 |\n| Malware findings | 0 |\n| Vulnerabilities | 0 |\n| Unknown | 0 |\n| Low | 0 |\n| Moderate | 0 |\n| High | 0 |\n| Critical | 0 |\n| Vulnerabilities not checked | 0 |\n\nBlocking policy: malware disabled, vulnerabilities at or above `off`, unchecked packages disabled.\n\n",
     });
   });
 
@@ -981,5 +984,97 @@ describe("package-scanner action helper", () => {
         malwareCount: 0,
       }),
     ).toBe("PackageScanner: analysis an_ok ::error::injected, packages ?, malware 0");
+  });
+
+  describe("when the vulnerability database gave no answer for some packages", () => {
+    const workspace = "/workspace";
+
+    async function runWithUnchecked(env: NodeJS.ProcessEnv, body: Record<string, unknown> = {}) {
+      const fsModule = createFakeFs({
+        [path.join(workspace, "package.json")]: '{"name":"demo","version":"1.0.0"}',
+      });
+      const stdout: string[] = [];
+      const outcome = await runPackageScannerAction({
+        env: {
+          GITHUB_WORKSPACE: workspace,
+          GITHUB_OUTPUT: "/tmp/github-output.txt",
+          GITHUB_STEP_SUMMARY: "/tmp/step-summary.md",
+          ...env,
+        },
+        cwd: workspace,
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              analysisId: "an_unchecked",
+              malware: [],
+              vulnerabilities: [],
+              summary: { total: 12, vulnerabilityCount: 0, vulnerabilityUncheckedCount: 3 },
+              ...body,
+            }),
+            { status: 200 },
+          ),
+        fsModule: asFsModule(fsModule),
+        pathModule: path,
+        writeStdout: (message) => stdout.push(message),
+      }).then(
+        (result) => ({ result, error: undefined }),
+        (error: Error) => ({ result: undefined, error }),
+      );
+
+      return { ...outcome, stdout, writes: fsModule.writes };
+    }
+
+    it("passes with a warning by default", async () => {
+      const { result, stdout, writes } = await runWithUnchecked({});
+
+      expect(result?.vulnerabilityUncheckedCount).toBe(3);
+      expect(stdout).toEqual([
+        "::warning title=PackageScanner::Vulnerabilities could not be checked for 3 of 12 packages because the vulnerability database did not respond. Re-run the scan before treating them as clean.",
+      ]);
+      expect(writes).toContainEqual({
+        path: "/tmp/github-output.txt",
+        value: "vulnerability-unchecked-count=3\n",
+      });
+      const summary = writes.find((write) => write.path === "/tmp/step-summary.md")?.value;
+      expect(summary).toContain("| Vulnerabilities not checked | 3 |\n\n> [!WARNING]\n> The");
+      expect(summary).toContain("unchecked packages disabled.");
+    });
+
+    it("fails after reporting when fail-on-unchecked-vulnerabilities is true", async () => {
+      const { error, stdout, writes } = await runWithUnchecked({
+        PACKAGE_SCANNER_FAIL_ON_UNCHECKED_VULNERABILITIES: "true",
+      });
+
+      expect(error?.message).toBe(
+        "PackageScanner: vulnerabilities could not be checked for packages: 3",
+      );
+      expect(stdout).toHaveLength(1);
+      expect(writes.at(-1)?.value).toContain("unchecked packages enabled.");
+    });
+
+    it("still warns when the step fails because of malware", async () => {
+      const { error, stdout } = await runWithUnchecked(
+        { PACKAGE_SCANNER_FAIL_ON_UNCHECKED_VULNERABILITIES: "true" },
+        { malware: [{ packageName: "bad-pkg", version: "1.0.0" }] },
+      );
+
+      expect(error?.message).toBe("PackageScanner: malicious packages detected: 1");
+      expect(stdout).toHaveLength(1);
+    });
+
+    it("stays quiet and passes when every package was checked", async () => {
+      const { result, stdout, writes } = await runWithUnchecked(
+        { PACKAGE_SCANNER_FAIL_ON_UNCHECKED_VULNERABILITIES: "true" },
+        { summary: { total: 12, vulnerabilityCount: 0 } },
+      );
+
+      expect(result?.vulnerabilityUncheckedCount).toBe(0);
+      expect(stdout).toEqual([]);
+      expect(writes.at(-1)?.value).not.toContain("[!WARNING]");
+    });
+
+    it("omits the total from the warning when the response has none", () => {
+      expect(formatUncheckedWarning(3, null)).toContain("checked for 3 packages because");
+    });
   });
 });

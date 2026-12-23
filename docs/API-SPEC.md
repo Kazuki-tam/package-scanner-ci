@@ -81,36 +81,41 @@ Notes:
 The following inputs are defined by `action.yml` and are part of the Action's
 public interface.
 
-| Name                             | Type                                         | Required | Default   | Description                                                                            |
-| -------------------------------- | -------------------------------------------- | -------- | --------- | -------------------------------------------------------------------------------------- |
-| `working-directory`              | string                                       | No       | `.`       | Base directory used to resolve `lockfile` and `package.json`.                          |
-| `lockfile`                       | string                                       | No       | `""`      | Lockfile path relative to `working-directory`. Auto-detected when omitted.             |
-| `package-json`                   | string                                       | No       | `""`      | `package.json` path relative to `working-directory`. Uses `package.json` when omitted. |
-| `package-manager`                | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | Optional override when the package manager cannot be inferred from the lockfile name.  |
-| `fail-on-malware`                | string                                       | No       | `"true"`  | If set to `"false"`, the step stays successful even when malware is detected.          |
-| `fail-on-vulnerability-severity` | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | Lowest vulnerability severity that fails the step. `high` means `high` and `critical`. |
-| `enable-metadata-check`          | string                                       | No       | `"false"` | If set to `"true"`, requests additional npm metadata checks. Requires `package.json`.  |
+| Name                                | Type                                         | Required | Default   | Description                                                                                                              |
+| ----------------------------------- | -------------------------------------------- | -------- | --------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `working-directory`                 | string                                       | No       | `.`       | Base directory used to resolve `lockfile` and `package.json`.                                                            |
+| `lockfile`                          | string                                       | No       | `""`      | Lockfile path relative to `working-directory`. Auto-detected when omitted.                                               |
+| `package-json`                      | string                                       | No       | `""`      | `package.json` path relative to `working-directory`. Uses `package.json` when omitted.                                   |
+| `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | Optional override when the package manager cannot be inferred from the lockfile name.                                    |
+| `fail-on-malware`                   | string                                       | No       | `"true"`  | If set to `"false"`, the step stays successful even when malware is detected.                                            |
+| `fail-on-vulnerability-severity`    | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | Lowest vulnerability severity that fails the step. `high` means `high` and `critical`.                                   |
+| `fail-on-unchecked-vulnerabilities` | string                                       | No       | `"false"` | If set to `"true"`, the step fails when vulnerabilities could not be checked for some packages. Otherwise it only warns. |
+| `enable-metadata-check`             | string                                       | No       | `"false"` | If set to `"true"`, requests additional npm metadata checks. Requires `package.json`.                                    |
 
 ## 6. Public Outputs
 
 The Action publishes the following outputs:
 
-| Name                           | Type   | Description                                        |
-| ------------------------------ | ------ | -------------------------------------------------- |
-| `analysis-id`                  | string | Analysis ID returned by the service                |
-| `malware-count`                | string | Number of malware findings                         |
-| `vulnerability-count`          | string | Number of vulnerability findings                   |
-| `vulnerability-unknown-count`  | string | Number of unknown severity vulnerability findings  |
-| `vulnerability-low-count`      | string | Number of low severity vulnerability findings      |
-| `vulnerability-moderate-count` | string | Number of moderate severity vulnerability findings |
-| `vulnerability-high-count`     | string | Number of high severity vulnerability findings     |
-| `vulnerability-critical-count` | string | Number of critical severity vulnerability findings |
+| Name                            | Type   | Description                                                   |
+| ------------------------------- | ------ | ------------------------------------------------------------- |
+| `analysis-id`                   | string | Analysis ID returned by the service                           |
+| `malware-count`                 | string | Number of malware findings                                    |
+| `vulnerability-count`           | string | Number of vulnerability findings                              |
+| `vulnerability-unknown-count`   | string | Number of unknown severity vulnerability findings             |
+| `vulnerability-low-count`       | string | Number of low severity vulnerability findings                 |
+| `vulnerability-moderate-count`  | string | Number of moderate severity vulnerability findings            |
+| `vulnerability-high-count`      | string | Number of high severity vulnerability findings                |
+| `vulnerability-critical-count`  | string | Number of critical severity vulnerability findings            |
+| `vulnerability-unchecked-count` | string | Number of packages whose vulnerabilities could not be checked |
 
 Notes:
 
 - These values are written through `GITHUB_OUTPUT`.
 - `vulnerability-count` is derived from the response summary when available, and
   otherwise falls back to the length of the returned vulnerability list.
+- `vulnerability-unchecked-count` covers packages the vulnerability database gave
+  no answer for. They are not part of `vulnerability-count`. When it is above
+  `0`, the Action also writes a workflow warning.
 - Severity-specific counts are derived from normalized vulnerability severities.
 - When `GITHUB_STEP_SUMMARY` is available, the Action also writes a Markdown
   summary table for human-readable CI output.
@@ -201,6 +206,8 @@ The Action fails in the following situations:
   response is received
 - a vulnerability is returned at or above `fail-on-vulnerability-severity`
 - malware is detected and `fail-on-malware` is not set to `"false"`
+- vulnerabilities could not be checked for some packages and
+  `fail-on-unchecked-vulnerabilities` is `"true"`
 
 Representative error messages:
 
@@ -218,6 +225,7 @@ Representative error messages:
 - `PackageScanner: request failed before a response was received.`
 - `PackageScanner: blocking vulnerabilities detected at or above high: 1`
 - `PackageScanner: malicious packages detected: 1`
+- `PackageScanner: vulnerabilities could not be checked for packages: 1`
 
 ## 10. Response Contract Used by the Action
 
@@ -233,7 +241,8 @@ The Action expects a JSON response that can provide:
   "vulnerabilities": [],
   "summary": {
     "total": 0,
-    "vulnerabilityCount": 0
+    "vulnerabilityCount": 0,
+    "vulnerabilityUncheckedCount": 0
   }
 }
 ```
@@ -247,6 +256,9 @@ The Action uses these values as follows:
 - normalized severity buckets -> `vulnerability-unknown-count`,
   `vulnerability-low-count`, `vulnerability-moderate-count`,
   `vulnerability-high-count`, `vulnerability-critical-count`
+- `summary.vulnerabilityUncheckedCount` when it is a non-negative integer,
+  otherwise `0` -> `vulnerability-unchecked-count`. The service omits the field
+  when every package was checked.
 - `summary.total` -> console summary only, not a formal Action output
 
 Consumers of this Action should rely on the documented outputs, not on the full

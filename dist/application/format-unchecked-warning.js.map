@@ -1,0 +1,1 @@
+{"version":3,"file":"format-unchecked-warning.js","sourceRoot":"","sources":["../../src/application/format-unchecked-warning.ts"],"names":[],"mappings":"AAAA;;;GAGG;AACH,MAAM,UAAU,sBAAsB,CACpC,cAAsB,EACtB,aAA4B;IAE5B,MAAM,QAAQ,GACZ,aAAa,KAAK,IAAI,CAAC,CAAC,CAAC,GAAG,cAAc,EAAE,CAAC,CAAC,CAAC,GAAG,cAAc,OAAO,aAAa,EAAE,CAAC;IAEzF,OAAO,4EAA4E,QAAQ,8GAA8G,CAAC;AAC5M,CAAC"}
