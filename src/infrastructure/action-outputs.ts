@@ -238,6 +238,10 @@ export function writeGitHubStepSummary(
 export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeResult {
   const record = asResponseRecord(result);
   const summary = asOptionalRecord(record.summary);
+  // An answer without the list says nothing about malware, and must not read as a clean scan.
+  if (record.malware == null) {
+    throw new Error("PackageScanner: response is missing the malware field.");
+  }
   const malware = readArray(record.malware, "malware");
   const vulnerabilities = readArray(record.vulnerabilities, "vulnerabilities");
   const vulnerabilitySeverityCounts = countVulnerabilitiesBySeverity(vulnerabilities);
