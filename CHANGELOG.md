@@ -7,6 +7,8 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-24
+
 ### Changed
 
 - the step fails when a successful response has no `malware` field. Before, such a
@@ -122,7 +124,8 @@ is unchanged.
   `https://www.package-scanner.dev`
 - sanitize API-derived values before writing them to `GITHUB_STEP_SUMMARY`
 
-[Unreleased]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.0.4...v1.1.0
 [1.0.4]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.0.2...v1.0.4
