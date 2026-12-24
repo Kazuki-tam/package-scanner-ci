@@ -1,5 +1,7 @@
 import fs from "node:fs";
+import { countAcceptedVulnerabilities, describeUnusedAcceptance, } from "../domain/accepted-vulnerability.js";
 import { countVulnerabilitiesBySeverity, VULNERABILITY_SEVERITY_ORDER, } from "../domain/vulnerability.js";
+import { toSafeMarkdownText } from "./safe-text.js";
 export { countVulnerabilitiesAtOrAboveSeverity, countVulnerabilitiesBySeverity, getVulnerabilitySeverity, normalizeVulnerabilitySeverityThreshold, VULNERABILITY_SEVERITY_ORDER, } from "../domain/vulnerability.js";
 function toSafeGitHubOutputValue(name, value) {
     const stringValue = String(value);
@@ -18,7 +20,7 @@ function toSafeGitHubSummaryValue(value) {
         .replace(/'/g, "&#39;")
         .replace(/\|/g, "&#124;");
 }
-export function writeGitHubOutputs(outputPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, }, { appendFileSync = fs.appendFileSync } = {}) {
+export function writeGitHubOutputs(outputPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, }, { appendFileSync = fs.appendFileSync } = {}) {
     if (!outputPath) {
         return;
     }
@@ -31,6 +33,7 @@ export function writeGitHubOutputs(outputPath, { analysisId, malwareCount, vulne
             vulnerabilitySeverityCounts[severity],
         ]),
         ["vulnerability-unchecked-count", vulnerabilityUncheckedCount],
+        ["vulnerability-accepted-count", vulnerabilityAcceptedCount],
     ];
     for (const [name, value] of entries) {
         appendFileSync(outputPath, `${name}=${toSafeGitHubOutputValue(name, value)}\n`);
@@ -51,13 +54,26 @@ function readArray(value, field) {
     }
     return value;
 }
+function toUnusedAcceptance(value) {
+    const entry = (value ?? {});
+    const readText = (field) => {
+        const text = entry[field];
+        return typeof text === "string" && text ? text : undefined;
+    };
+    return {
+        id: readText("id") ?? "unknown entry",
+        package: readText("package"),
+        expires: readText("expires"),
+        status: readText("status") ?? "unknown status",
+    };
+}
 function readNonNegativeInteger(value) {
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
         return undefined;
     }
     return value;
 }
-export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, }, { appendFileSync = fs.appendFileSync } = {}) {
+export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, }, { appendFileSync = fs.appendFileSync } = {}) {
     if (!summaryPath) {
         return;
     }
@@ -76,11 +92,21 @@ export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, 
         `| High | ${vulnerabilitySeverityCounts.high} |`,
         `| Critical | ${vulnerabilitySeverityCounts.critical} |`,
         `| Vulnerabilities not checked | ${vulnerabilityUncheckedCount} |`,
+        `| Vulnerabilities accepted | ${vulnerabilityAcceptedCount} |`,
         "",
         ...(vulnerabilityUncheckedCount > 0
             ? [
                 "> [!WARNING]",
                 `> The vulnerability database did not respond for ${vulnerabilityUncheckedCount} packages. Re-run the scan before treating them as clean.`,
+                "",
+            ]
+            : []),
+        ...(unusedAcceptances.length > 0
+            ? [
+                "> [!WARNING]",
+                "> Some accepted-vulnerabilities entries had no effect:",
+                ">",
+                ...unusedAcceptances.map((entry) => `> - ${toSafeMarkdownText(describeUnusedAcceptance(entry))}`),
                 "",
             ]
             : []),
@@ -105,6 +131,8 @@ export function parseCiAnalyzeSuccessResponse(result) {
         vulnerabilityCount,
         vulnerabilitySeverityCounts,
         vulnerabilityUncheckedCount: readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0,
+        vulnerabilityAcceptedCount: countAcceptedVulnerabilities(vulnerabilities),
+        unusedAcceptances: readArray(record.unusedAcceptances, "unusedAcceptances").map(toUnusedAcceptance),
         totalPackages: readNonNegativeInteger(summary?.total) ?? null,
     };
 }

@@ -19,6 +19,7 @@ export type { ResolveLockfileInputResult } from "./infrastructure/action-inputs.
 export {
   getTrimmedEnv,
   readFileIfExists,
+  resolveAcceptedVulnerabilitiesInput,
   resolveLockfileInput,
   resolvePackageJsonInput,
   resolveWorkingDirectory,
@@ -38,6 +39,7 @@ export {
 export type {
   CiAnalyzeSuccessResponse,
   ParsedCiAnalyzeResult,
+  UnusedAcceptance,
   VulnerabilitySeverity,
   VulnerabilitySeverityCounts,
   VulnerabilitySeverityThreshold,
@@ -59,4 +61,5 @@ export type {
 } from "./application/run-package-scanner-action.js";
 export { runPackageScannerAction } from "./application/run-package-scanner-action.js";
 export { formatUncheckedWarning } from "./application/format-unchecked-warning.js";
+export { formatUnusedAcceptancesWarning } from "./application/format-unused-acceptances-warning.js";
 export { formatAnalysisSuccessLog } from "./application/format-success-log.js";

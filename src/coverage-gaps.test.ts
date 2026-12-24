@@ -230,6 +230,7 @@ describe("action outputs edge cases", () => {
         vulnerabilityCount: 0,
         vulnerabilitySeverityCounts: { unknown: 0, low: 0, moderate: 0, high: 0, critical: 0 },
         vulnerabilityUncheckedCount: 0,
+        vulnerabilityAcceptedCount: 0,
       },
       {
         appendFileSync: (_path, value) => {
@@ -251,6 +252,7 @@ describe("action outputs edge cases", () => {
           vulnerabilityCount: 0,
           vulnerabilitySeverityCounts: { unknown: 0, low: 0, moderate: 0, high: 0, critical: 0 },
           vulnerabilityUncheckedCount: 0,
+          vulnerabilityAcceptedCount: 0,
         },
         {
           appendFileSync: () => {},
@@ -268,6 +270,7 @@ describe("action outputs edge cases", () => {
           vulnerabilityCount: 0,
           vulnerabilitySeverityCounts: { unknown: 0, low: 0, moderate: 0, high: 0, critical: 0 },
           vulnerabilityUncheckedCount: 0,
+          vulnerabilityAcceptedCount: 0,
         },
         { appendFileSync: () => {} },
       ),
@@ -284,6 +287,8 @@ describe("action outputs edge cases", () => {
         vulnerabilityCount: 0,
         vulnerabilitySeverityCounts: { unknown: 0, low: 0, moderate: 0, high: 0, critical: 0 },
         vulnerabilityUncheckedCount: 0,
+        vulnerabilityAcceptedCount: 0,
+        unusedAcceptances: [],
         totalPackages: null,
         failOnMalware: false,
         failOnUnchecked: false,

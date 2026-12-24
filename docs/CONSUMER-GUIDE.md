@@ -167,6 +167,75 @@ If your policy requires a complete scan, set:
     fail-on-unchecked-vulnerabilities: "true"
 ```
 
+### Accept a Vulnerability
+
+Some vulnerabilities have no fixed version, or do not affect how you use the
+package. Once your team decides to accept one, list it in a JSON file, so that
+it does not fail every run:
+
+```json
+[
+  {
+    "id": "GHSA-xxxx-xxxx-xxxx",
+    "package": "example",
+    "reason": "Only used by the build",
+    "expires": "2027-03-31"
+  }
+]
+```
+
+| Field     | Required | Description                                                                                                     |
+| --------- | -------- | --------------------------------------------------------------------------------------------------------------- |
+| `id`      | Yes      | Advisory ID, or an alias such as a CVE ID. Case-insensitive. IDs that start with `MAL-` (malware) are rejected. |
+| `package` | No       | Package name. If omitted, the entry applies to every package.                                                   |
+| `reason`  | Yes      | Why the vulnerability is accepted, in 1 to 300 characters.                                                      |
+| `expires` | Yes      | Last day the entry is valid, as `YYYY-MM-DD`. It applies until the end of that day in UTC.                      |
+
+The list can have up to 200 entries, and other field names are rejected.
+
+Then point the Action at the file. The path is relative to `working-directory`
+and must stay inside it:
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    accepted-vulnerabilities: ".github/accepted-vulnerabilities.json"
+```
+
+What changes:
+
+- accepted findings do not fail the step
+- they stay in `vulnerability-count` and the severity counts, and
+  `vulnerability-accepted-count` tells how many there are
+- malware and issues in Node.js itself cannot be accepted
+
+The Action warns in the workflow run and the job summary about entries that had
+no effect:
+
+- expired entries: the findings count again, and can fail the step
+- entries that matched no finding: you can remove them. They are reported only
+  when every package they could apply to was checked
+
+**Require a review for this file.** On pull requests, the Action reads the list
+from the pull request itself. A pull request can therefore add a vulnerable
+package and accept its vulnerability at the same time, and still pass. Make sure
+that a person reviews every change to the file, and to the workflow that points
+at it. For example, add both to `.github/CODEOWNERS`, and turn on "Require review
+from Code Owners" for the branch:
+
+```text
+/.github/accepted-vulnerabilities.json @your-org/security-team
+/.github/workflows/ @your-org/security-team
+/.github/CODEOWNERS @your-org/security-team
+```
+
+If your workflow uses `paths` filters, add this file to them, so that a change
+to the list runs the scan.
+
+The file is sent to PackageScanner together with your dependency files, so do
+not put confidential information in `reason`.
+
 ### Enable Metadata Checks
 
 Set `enable-metadata-check: "true"` to request additional npm metadata checks.
@@ -192,6 +261,7 @@ The Action exposes the following outputs:
 - `vulnerability-high-count`
 - `vulnerability-critical-count`
 - `vulnerability-unchecked-count`
+- `vulnerability-accepted-count`
 
 You can use them in later steps for reporting or workflow decisions.
 
@@ -207,6 +277,7 @@ Example:
     VULNERABILITY_HIGH_COUNT: ${{ steps.scan.outputs.vulnerability-high-count }}
     VULNERABILITY_CRITICAL_COUNT: ${{ steps.scan.outputs.vulnerability-critical-count }}
     VULNERABILITY_UNCHECKED_COUNT: ${{ steps.scan.outputs.vulnerability-unchecked-count }}
+    VULNERABILITY_ACCEPTED_COUNT: ${{ steps.scan.outputs.vulnerability-accepted-count }}
   run: |
     echo "analysis=${ANALYSIS_ID}"
     echo "malware=${MALWARE_COUNT}"
@@ -215,6 +286,7 @@ Example:
     echo "high=${VULNERABILITY_HIGH_COUNT}"
     echo "critical=${VULNERABILITY_CRITICAL_COUNT}"
     echo "unchecked=${VULNERABILITY_UNCHECKED_COUNT}"
+    echo "accepted=${VULNERABILITY_ACCEPTED_COUNT}"
 ```
 
 The Action also writes a Markdown summary to the GitHub Actions job summary when
@@ -295,6 +367,7 @@ When it runs, it may send:
 - the raw contents of `package.json`
 - the inferred or configured package manager
 - the metadata-check flag
+- the contents of the `accepted-vulnerabilities` file, including the reasons
 
 Paths must stay within the checked-out GitHub workspace. Absolute paths and
 path traversal outside the workspace are rejected.
@@ -328,6 +401,9 @@ Check whether the failure came from:
 - malware detection
 - packages that could not be checked, when
   `fail-on-unchecked-vulnerabilities` is `"true"`; re-run the job later
+- an `accepted-vulnerabilities` file that is missing, is not a valid JSON array,
+  or has an entry that the API rejected; the error message names the cause
+- an accepted vulnerability whose `expires` date has passed
 - a network or API error
 - an invalid file path outside the GitHub workspace
 

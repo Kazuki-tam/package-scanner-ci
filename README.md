@@ -20,6 +20,8 @@ The hosted PackageScanner service is available at
 - publishes `analysis-id`, `malware-count`, `vulnerability-count`, and
   severity-specific vulnerability counts
 - warns when vulnerabilities could not be checked for some packages
+- can accept known vulnerabilities, with a reason and an expiry date, so that
+  they do not fail the step
 - fails by default when malware or `high` / `critical` vulnerabilities are detected
 
 This action does not perform dependency analysis locally. It acts as a thin CI
@@ -77,6 +79,7 @@ For a step-by-step setup guide, see `docs/CONSUMER-GUIDE.md`.
 | `fail-on-malware`                   | Set to `false` to keep the step green even when malware is found. Default: `true`.                                                                       |
 | `fail-on-vulnerability-severity`    | Lowest vulnerability severity that fails the step: `off`, `low`, `moderate`, `high`, or `critical`. Default: `high`.                                     |
 | `fail-on-unchecked-vulnerabilities` | Set to `true` to fail the step when vulnerabilities could not be checked for some packages. By default the step only warns. Default: `false`.            |
+| `accepted-vulnerabilities`          | Optional path to a JSON file, relative to `working-directory`, that lists accepted vulnerabilities. They are still reported but do not fail the step.    |
 | `enable-metadata-check`             | Set to `true` to include npm metadata checks. Requires `package.json`. Default: `false`.                                                                 |
 
 ## Outputs
@@ -90,6 +93,7 @@ For a step-by-step setup guide, see `docs/CONSUMER-GUIDE.md`.
 - `vulnerability-high-count`
 - `vulnerability-critical-count`
 - `vulnerability-unchecked-count`
+- `vulnerability-accepted-count`
 
 The action also writes a Markdown summary to the GitHub Actions job summary when
 `GITHUB_STEP_SUMMARY` is available.
@@ -107,6 +111,7 @@ Example PR comment usage:
     VULNERABILITY_HIGH_COUNT: ${{ steps.scan.outputs.vulnerability-high-count }}
     VULNERABILITY_CRITICAL_COUNT: ${{ steps.scan.outputs.vulnerability-critical-count }}
     VULNERABILITY_UNCHECKED_COUNT: ${{ steps.scan.outputs.vulnerability-unchecked-count }}
+    VULNERABILITY_ACCEPTED_COUNT: ${{ steps.scan.outputs.vulnerability-accepted-count }}
   with:
     script: |
       const body = [
@@ -118,6 +123,7 @@ Example PR comment usage:
         `- High: ${process.env.VULNERABILITY_HIGH_COUNT}`,
         `- Critical: ${process.env.VULNERABILITY_CRITICAL_COUNT}`,
         `- Not checked: ${process.env.VULNERABILITY_UNCHECKED_COUNT}`,
+        `- Accepted: ${process.env.VULNERABILITY_ACCEPTED_COUNT}`,
       ].join("\n");
       await github.rest.issues.createComment({
         owner: context.repo.owner,
@@ -153,6 +159,41 @@ and sets `vulnerability-unchecked-count`. Malware checks are not affected.
 The step still passes by default, so that a database outage does not stop your
 CI. Set `fail-on-unchecked-vulnerabilities: "true"` to fail it instead.
 
+### Accepting Vulnerabilities
+
+When you decide to accept a vulnerability, for example because no fixed version
+exists, list it in a JSON file and set `accepted-vulnerabilities` to its path:
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    accepted-vulnerabilities: ".github/accepted-vulnerabilities.json"
+```
+
+```json
+[
+  {
+    "id": "GHSA-xxxx-xxxx-xxxx",
+    "package": "example",
+    "reason": "Only used by the build",
+    "expires": "2027-03-31"
+  }
+]
+```
+
+Accepted findings do not fail the step until the end of the `expires` date
+(UTC). They still count in `vulnerability-count` and the severity counts, and
+`vulnerability-accepted-count` tells how many there are. Malware cannot be
+accepted.
+
+On pull requests, the action reads the list from the pull request itself, so
+anyone who can open one can also propose accepting a vulnerability. Require a
+human review for changes to this file, for example with CODEOWNERS.
+
+See [Accept a Vulnerability](docs/CONSUMER-GUIDE.md#accept-a-vulnerability) for
+the file format, the warnings, and a CODEOWNERS example.
+
 ### Using The Outputs
 
 These severity-specific outputs make it easy to drive PR comments, Slack
@@ -166,13 +207,14 @@ When this action runs, it may transmit:
 - the raw contents of `package.json`
 - the inferred or configured package manager
 - the `enable-metadata-check` flag
+- the contents of the `accepted-vulnerabilities` file, including the reasons
 
 This action always sends data to the hosted PackageScanner service at
 `https://www.package-scanner.dev`.
 
-For safety, `working-directory`, `lockfile`, and `package-json` must resolve
-within the checked-out GitHub workspace. Absolute paths and traversal outside
-the workspace are rejected.
+For safety, `working-directory`, `lockfile`, `package-json`, and
+`accepted-vulnerabilities` must resolve within the checked-out GitHub workspace.
+Absolute paths and traversal outside the workspace are rejected.
 
 ## Requirements
 

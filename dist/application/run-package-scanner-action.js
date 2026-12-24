@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { countVulnerabilitiesAtOrAboveSeverity, resolveLockfileInput, resolvePackageJsonInput, resolveWorkingDirectory, normalizeVulnerabilitySeverityThreshold, parseCiAnalyzeSuccessResponse, writeGitHubOutputs, writeGitHubStepSummary, createRequestFailedMessage, createRequestBody, getApiUrl, parseJsonResponseText, postAnalyzeRequest, } from "../infrastructure/index.js";
+import { countVulnerabilitiesAtOrAboveSeverity, resolveAcceptedVulnerabilitiesInput, resolveLockfileInput, resolvePackageJsonInput, resolveWorkingDirectory, normalizeVulnerabilitySeverityThreshold, parseCiAnalyzeSuccessResponse, writeGitHubOutputs, writeGitHubStepSummary, createRequestFailedMessage, createRequestBody, getApiUrl, parseJsonResponseText, postAnalyzeRequest, } from "../infrastructure/index.js";
 import { formatUncheckedWarning } from "./format-unchecked-warning.js";
+import { formatUnusedAcceptancesWarning } from "./format-unused-acceptances-warning.js";
 export async function runPackageScannerAction({ env = process.env, cwd = process.cwd(), fetchImpl = fetch, fsModule = fs, pathModule = path, requestTimeoutMs, writeStdout = (message) => {
     process.stdout.write(`${message}\n`);
 }, } = {}) {
@@ -21,6 +22,7 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
         manager,
         packageJsonContent,
         enableMetadataCheck: env.PACKAGE_SCANNER_ENABLE_METADATA_CHECK === "true",
+        acceptedVulnerabilities: resolveAcceptedVulnerabilitiesInput(workingDirectory, env, readDeps),
     });
     const response = await postAnalyzeRequest(fetchImpl, getApiUrl(env), requestBody, requestTimeoutMs);
     if (!response.ok) {
@@ -36,19 +38,24 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
         vulnerabilityCount: parsed.vulnerabilityCount,
         vulnerabilitySeverityCounts: parsed.vulnerabilitySeverityCounts,
         vulnerabilityUncheckedCount: parsed.vulnerabilityUncheckedCount,
+        vulnerabilityAcceptedCount: parsed.vulnerabilityAcceptedCount,
     };
     const writeDeps = { appendFileSync: fsModule.appendFileSync };
     writeGitHubOutputs(env.GITHUB_OUTPUT, report, writeDeps);
     writeGitHubStepSummary(env.GITHUB_STEP_SUMMARY, {
         ...report,
+        unusedAcceptances: parsed.unusedAcceptances,
         totalPackages: parsed.totalPackages,
         failOnMalware,
         failOnUnchecked,
         vulnerabilityThreshold,
     }, writeDeps);
-    // Written before any failure below, so it is not lost when the step fails for another reason.
+    // Written before any failure below, so they are not lost when the step fails for another reason.
     if (parsed.vulnerabilityUncheckedCount > 0) {
         writeStdout(formatUncheckedWarning(parsed.vulnerabilityUncheckedCount, parsed.totalPackages));
+    }
+    if (parsed.unusedAcceptances.length > 0) {
+        writeStdout(formatUnusedAcceptancesWarning(parsed.unusedAcceptances));
     }
     if (failOnMalware && parsed.malwareCount > 0) {
         throw new Error(`PackageScanner: malicious packages detected: ${parsed.malwareCount}`);

@@ -1,20 +1,26 @@
 import fs from "node:fs";
+import { type UnusedAcceptance } from "../domain/accepted-vulnerability.js";
 import { type VulnerabilitySeverityCounts, type VulnerabilitySeverityThreshold } from "../domain/vulnerability.js";
+export type { UnusedAcceptance } from "../domain/accepted-vulnerability.js";
 export { countVulnerabilitiesAtOrAboveSeverity, countVulnerabilitiesBySeverity, getVulnerabilitySeverity, normalizeVulnerabilitySeverityThreshold, VULNERABILITY_SEVERITY_ORDER, } from "../domain/vulnerability.js";
 export type { VulnerabilitySeverity, VulnerabilitySeverityCounts, VulnerabilitySeverityThreshold, } from "../domain/vulnerability.js";
-export declare function writeGitHubOutputs(outputPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, }: {
+export declare function writeGitHubOutputs(outputPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, }: {
     analysisId: string;
     malwareCount: number;
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
+    vulnerabilityAcceptedCount: number;
 }, { appendFileSync }?: {
     appendFileSync?: typeof fs.appendFileSync;
 }): void;
 export interface CiAnalyzeSuccessResponse {
     analysisId?: string;
     malware?: unknown[];
+    /** Accepted findings stay in the list and carry `accepted: { reason, expires }`. */
     vulnerabilities?: unknown[];
+    /** Accepted entries that had no effect. Omitted when there is nothing to report. */
+    unusedAcceptances?: unknown[];
     summary?: {
         total?: number;
         vulnerabilityCount?: number;
@@ -30,14 +36,19 @@ export interface ParsedCiAnalyzeResult {
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
+    /** Accepted findings. They are also part of `vulnerabilityCount` and the severity counts. */
+    vulnerabilityAcceptedCount: number;
+    unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
 }
-export declare function writeGitHubStepSummary(summaryPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, }: {
+export declare function writeGitHubStepSummary(summaryPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, }: {
     analysisId: string;
     malwareCount: number;
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
+    vulnerabilityAcceptedCount: number;
+    unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
     failOnMalware: boolean;
     failOnUnchecked: boolean;

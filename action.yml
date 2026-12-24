@@ -33,6 +33,10 @@ inputs:
     description: "Exit with failure when vulnerabilities could not be checked for some packages, for example during a vulnerability database outage. By default the step only warns."
     required: false
     default: "false"
+  accepted-vulnerabilities:
+    description: "Path to a JSON file, relative to working-directory, that lists accepted vulnerabilities. Accepted findings are still reported but do not fail the step. Malware cannot be accepted."
+    required: false
+    default: ""
   enable-metadata-check:
     description: "Enable npm registry metadata checks (requires package.json in the request)."
     required: false
@@ -66,6 +70,9 @@ outputs:
   vulnerability-unchecked-count:
     description: "Number of packages whose vulnerabilities could not be checked."
     value: ${{ steps.run.outputs.vulnerability-unchecked-count }}
+  vulnerability-accepted-count:
+    description: "Number of vulnerability findings accepted through accepted-vulnerabilities. They are also included in vulnerability-count and the severity counts."
+    value: ${{ steps.run.outputs.vulnerability-accepted-count }}
 
 runs:
   using: "composite"
@@ -81,4 +88,5 @@ runs:
         PACKAGE_SCANNER_FAIL_ON_MALWARE: ${{ inputs.fail-on-malware }}
         PACKAGE_SCANNER_FAIL_ON_VULNERABILITY_SEVERITY: ${{ inputs.fail-on-vulnerability-severity }}
         PACKAGE_SCANNER_FAIL_ON_UNCHECKED_VULNERABILITIES: ${{ inputs.fail-on-unchecked-vulnerabilities }}
+        PACKAGE_SCANNER_ACCEPTED_VULNERABILITIES: ${{ inputs.accepted-vulnerabilities }}
         PACKAGE_SCANNER_ENABLE_METADATA_CHECK: ${{ inputs.enable-metadata-check }}

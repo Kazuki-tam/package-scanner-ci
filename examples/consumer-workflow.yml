@@ -9,6 +9,7 @@ on:
       - "pnpm-lock.yml"
       - "yarn.lock"
       - "bun.lock"
+      - ".github/accepted-vulnerabilities.json"
   push:
     branches:
       - main
@@ -29,6 +30,10 @@ jobs:
         with:
           working-directory: "."
           fail-on-vulnerability-severity: "high"
+          # Optional: vulnerabilities your team accepted. On pull requests, the
+          # list comes from the pull request itself, so require a human review
+          # for changes to this file (for example with CODEOWNERS).
+          # accepted-vulnerabilities: ".github/accepted-vulnerabilities.json"
 
       - name: Print scan summary
         env:
@@ -41,6 +46,7 @@ jobs:
           VULNERABILITY_HIGH_COUNT: ${{ steps.scan.outputs.vulnerability-high-count }}
           VULNERABILITY_CRITICAL_COUNT: ${{ steps.scan.outputs.vulnerability-critical-count }}
           VULNERABILITY_UNCHECKED_COUNT: ${{ steps.scan.outputs.vulnerability-unchecked-count }}
+          VULNERABILITY_ACCEPTED_COUNT: ${{ steps.scan.outputs.vulnerability-accepted-count }}
         run: |
           echo "analysis=${ANALYSIS_ID}"
           echo "malware=${MALWARE_COUNT}"
@@ -51,3 +57,4 @@ jobs:
           echo "high=${VULNERABILITY_HIGH_COUNT}"
           echo "critical=${VULNERABILITY_CRITICAL_COUNT}"
           echo "unchecked=${VULNERABILITY_UNCHECKED_COUNT}"
+          echo "accepted=${VULNERABILITY_ACCEPTED_COUNT}"

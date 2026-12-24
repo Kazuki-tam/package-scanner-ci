@@ -15,6 +15,7 @@ PackageScanner CI API に送信するための GitHub Action です。
 - それらの生データを `POST https://www.package-scanner.dev/api/ci/analyze` に送信します
 - `analysis-id`、`malware-count`、`vulnerability-count`、および重大度別の脆弱性件数を出力します
 - 脆弱性を確認できなかったパッケージがあるときに警告を出します
+- 理由と期限を付けて受け入れた脆弱性では、step を失敗させないようにできます
 - デフォルトでは、マルウェアまたは `high` / `critical` の脆弱性が見つかったときに step を失敗させます
 
 この Action 自体がローカルで依存関係を解析するわけではありません。PackageScanner サービス向けの薄い CI クライアントとして動作します。
@@ -71,6 +72,7 @@ jobs:
 | `fail-on-malware`                   | マルウェアが見つかっても step を成功扱いにしたい場合は `false` を指定します。デフォルトは `true` です。                                                                             |
 | `fail-on-vulnerability-severity`    | step を失敗させる最小の脆弱性重大度です。`off`、`low`、`moderate`、`high`、`critical` を指定でき、デフォルトは `high` です。                                                        |
 | `fail-on-unchecked-vulnerabilities` | 脆弱性を確認できなかったパッケージがあるときに step を失敗させたい場合は `true` を指定します。デフォルトは `false` で、警告だけを出します。                                         |
+| `accepted-vulnerabilities`          | 受け入れた脆弱性の一覧を書いた JSON ファイルを、`working-directory` からの相対パスで指定します（任意）。受け入れた脆弱性は報告されますが、step は失敗しません。                     |
 | `enable-metadata-check`             | npm メタデータの追加チェックを含める場合は `true` を指定します。`package.json` が必要です。デフォルトは `false` です。                                                              |
 
 ## Outputs
@@ -84,6 +86,7 @@ jobs:
 - `vulnerability-high-count`
 - `vulnerability-critical-count`
 - `vulnerability-unchecked-count`
+- `vulnerability-accepted-count`
 
 `GITHUB_STEP_SUMMARY` が利用可能な場合、この Action は GitHub Actions の job summary に Markdown の要約も書き込みます。
 
@@ -100,6 +103,7 @@ PR コメントに使う例:
     VULNERABILITY_HIGH_COUNT: ${{ steps.scan.outputs.vulnerability-high-count }}
     VULNERABILITY_CRITICAL_COUNT: ${{ steps.scan.outputs.vulnerability-critical-count }}
     VULNERABILITY_UNCHECKED_COUNT: ${{ steps.scan.outputs.vulnerability-unchecked-count }}
+    VULNERABILITY_ACCEPTED_COUNT: ${{ steps.scan.outputs.vulnerability-accepted-count }}
   with:
     script: |
       const body = [
@@ -111,6 +115,7 @@ PR コメントに使う例:
         `- High: ${process.env.VULNERABILITY_HIGH_COUNT}`,
         `- Critical: ${process.env.VULNERABILITY_CRITICAL_COUNT}`,
         `- Not checked: ${process.env.VULNERABILITY_UNCHECKED_COUNT}`,
+        `- Accepted: ${process.env.VULNERABILITY_ACCEPTED_COUNT}`,
       ].join("\n");
       await github.rest.issues.createComment({
         owner: context.repo.owner,
@@ -141,6 +146,34 @@ PR コメントに使う例:
 
 データベースの障害で CI が止まらないように、デフォルトでは step は成功します。失敗させたい場合は `fail-on-unchecked-vulnerabilities: "true"` を指定してください。
 
+### 脆弱性の受け入れ
+
+修正版がないなどの理由で脆弱性を受け入れると決めた場合は、JSON ファイルに一覧を書き、そのパスを `accepted-vulnerabilities` に指定します。
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    accepted-vulnerabilities: ".github/accepted-vulnerabilities.json"
+```
+
+```json
+[
+  {
+    "id": "GHSA-xxxx-xxxx-xxxx",
+    "package": "example",
+    "reason": "Only used by the build",
+    "expires": "2027-03-31"
+  }
+]
+```
+
+受け入れた脆弱性は、`expires` の日の終わり（UTC）まで step を失敗させません。`vulnerability-count` と重大度別の件数には引き続き含まれ、受け入れた件数は `vulnerability-accepted-count` に出力されます。マルウェアは受け入れられません。
+
+pull request では、その pull request に含まれる一覧が使われます。つまり、pull request を作成できる人は誰でも、脆弱性の受け入れを提案できます。CODEOWNERS などを使い、このファイルの変更には人のレビューを必須にしてください。
+
+ファイルの形式、警告、CODEOWNERS の例は、[脆弱性を受け入れる](docs/CONSUMER-GUIDE.ja.md#脆弱性を受け入れる) を参照してください。
+
 ### Outputs の活用
 
 重大度別の出力があるため、PR コメント、Slack 通知、独自のデプロイゲートなどに流用しやすくなっています。
@@ -153,10 +186,11 @@ PR コメントに使う例:
 - `package.json` の生内容
 - 推定または設定されたパッケージマネージャ
 - `enable-metadata-check` フラグ
+- `accepted-vulnerabilities` で指定したファイルの内容（理由を含む）
 
 この Action は常に `https://www.package-scanner.dev` 上のホスト版 PackageScanner サービスへデータを送信します。
 
-安全のため、`working-directory`、`lockfile`、`package-json` はチェックアウト済み GitHub workspace 内に解決されなければなりません。絶対パスや workspace 外へのパストラバーサルは拒否されます。
+安全のため、`working-directory`、`lockfile`、`package-json`、`accepted-vulnerabilities` はチェックアウト済み GitHub workspace 内に解決されなければなりません。絶対パスや workspace 外へのパストラバーサルは拒否されます。
 
 ## 要件
 

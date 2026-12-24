@@ -5,8 +5,9 @@ export interface CreateRequestBodyInput {
     manager?: string;
     packageJsonContent?: string;
     enableMetadataCheck?: boolean;
+    acceptedVulnerabilities?: unknown[];
 }
-export declare function createRequestBody({ lockfileContent, manager, packageJsonContent, enableMetadataCheck, }: CreateRequestBodyInput): Record<string, unknown>;
+export declare function createRequestBody({ lockfileContent, manager, packageJsonContent, enableMetadataCheck, acceptedVulnerabilities, }: CreateRequestBodyInput): Record<string, unknown>;
 export declare function getApiUrl(env: NodeJS.ProcessEnv): string;
 export interface AnalyzeResponse {
     ok: boolean;

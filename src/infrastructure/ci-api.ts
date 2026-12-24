@@ -1,4 +1,5 @@
 import { normalizePackageManager, type PackageManager } from "../domain/lockfile.js";
+import { toSafeLogText } from "./safe-text.js";
 import { getTrimmedEnv } from "./action-inputs.js";
 
 export const DEFAULT_API_BASE_URL = "https://www.package-scanner.dev";
@@ -29,6 +30,7 @@ export interface CreateRequestBodyInput {
   manager?: string;
   packageJsonContent?: string;
   enableMetadataCheck?: boolean;
+  acceptedVulnerabilities?: unknown[];
 }
 
 function toRequestError(error: unknown, timeoutMs: number): Error | undefined {
@@ -52,6 +54,7 @@ export function createRequestBody({
   manager,
   packageJsonContent,
   enableMetadataCheck = false,
+  acceptedVulnerabilities = [],
 }: CreateRequestBodyInput): Record<string, unknown> {
   if (!lockfileContent && !packageJsonContent) {
     throw new Error(
@@ -84,8 +87,13 @@ export function createRequestBody({
     body.packageJsonContent = packageJsonContent;
   }
 
-  if (enableMetadataCheck) {
-    body.options = { enableMetadataCheck: true };
+  const options: Record<string, unknown> = {
+    ...(enableMetadataCheck ? { enableMetadataCheck: true } : {}),
+    ...(acceptedVulnerabilities.length > 0 ? { acceptedVulnerabilities } : {}),
+  };
+
+  if (Object.keys(options).length > 0) {
+    body.options = options;
   }
 
   return body;
@@ -143,9 +151,40 @@ export function parseJsonResponseText(text: string): unknown {
   }
 }
 
+const ACCEPTED_VULNERABILITIES_PATH = "options.acceptedVulnerabilities";
+const MAX_LISTED_ISSUES = 10;
+
+/**
+ * Validation issues about the accepted list. Other parts of an error response
+ * stay out of the log.
+ */
+function readAcceptedVulnerabilityIssues(response: unknown): string[] {
+  const issues = (response as { details?: { issues?: unknown } } | null)?.details?.issues;
+
+  if (!Array.isArray(issues)) {
+    return [];
+  }
+
+  return (issues as Array<{ path?: unknown; message?: unknown } | null>).flatMap((issue) =>
+    typeof issue?.path === "string" &&
+    typeof issue.message === "string" &&
+    issue.path.startsWith(ACCEPTED_VULNERABILITIES_PATH)
+      ? [toSafeLogText(`${issue.path}: ${issue.message}`)]
+      : [],
+  );
+}
+
 export function createRequestFailedMessage(status: number, responseText: string): string {
   try {
-    parseJsonResponseText(responseText);
+    const issues = readAcceptedVulnerabilityIssues(parseJsonResponseText(responseText));
+
+    if (issues.length > 0) {
+      const listed = issues.slice(0, MAX_LISTED_ISSUES);
+      const remaining = issues.length - listed.length;
+
+      return `PackageScanner: the accepted-vulnerabilities list was rejected (${status}): ${listed.join("; ")}${remaining > 0 ? `; and ${remaining} more` : ""}`;
+    }
+
     return `PackageScanner: request failed (${status}) with JSON response.`;
   } catch {
     return `PackageScanner: request failed (${status}) with non-JSON response.`;

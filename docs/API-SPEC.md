@@ -64,9 +64,9 @@ Notes:
 - If `package-json` is omitted, the Action reads `package.json` from
   `working-directory` when the file exists.
 - The Action requires at least one of `package.json` or a supported lockfile.
-- `working-directory`, `lockfile`, and `package-json` must resolve within the
-  GitHub workspace. Absolute paths and traversal outside the workspace are
-  rejected.
+- `working-directory`, `lockfile`, `package-json`, and `accepted-vulnerabilities`
+  must resolve within the GitHub workspace. Absolute paths and traversal outside
+  the workspace are rejected.
 
 ## 4. Runtime Requirements
 
@@ -81,32 +81,34 @@ Notes:
 The following inputs are defined by `action.yml` and are part of the Action's
 public interface.
 
-| Name                                | Type                                         | Required | Default   | Description                                                                                                              |
-| ----------------------------------- | -------------------------------------------- | -------- | --------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `working-directory`                 | string                                       | No       | `.`       | Base directory used to resolve `lockfile` and `package.json`.                                                            |
-| `lockfile`                          | string                                       | No       | `""`      | Lockfile path relative to `working-directory`. Auto-detected when omitted.                                               |
-| `package-json`                      | string                                       | No       | `""`      | `package.json` path relative to `working-directory`. Uses `package.json` when omitted.                                   |
-| `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | Optional override when the package manager cannot be inferred from the lockfile name.                                    |
-| `fail-on-malware`                   | string                                       | No       | `"true"`  | If set to `"false"`, the step stays successful even when malware is detected.                                            |
-| `fail-on-vulnerability-severity`    | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | Lowest vulnerability severity that fails the step. `high` means `high` and `critical`.                                   |
-| `fail-on-unchecked-vulnerabilities` | string                                       | No       | `"false"` | If set to `"true"`, the step fails when vulnerabilities could not be checked for some packages. Otherwise it only warns. |
-| `enable-metadata-check`             | string                                       | No       | `"false"` | If set to `"true"`, requests additional npm metadata checks. Requires `package.json`.                                    |
+| Name                                | Type                                         | Required | Default   | Description                                                                                                                        |
+| ----------------------------------- | -------------------------------------------- | -------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `working-directory`                 | string                                       | No       | `.`       | Base directory used to resolve `lockfile` and `package.json`.                                                                      |
+| `lockfile`                          | string                                       | No       | `""`      | Lockfile path relative to `working-directory`. Auto-detected when omitted.                                                         |
+| `package-json`                      | string                                       | No       | `""`      | `package.json` path relative to `working-directory`. Uses `package.json` when omitted.                                             |
+| `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | Optional override when the package manager cannot be inferred from the lockfile name.                                              |
+| `fail-on-malware`                   | string                                       | No       | `"true"`  | If set to `"false"`, the step stays successful even when malware is detected.                                                      |
+| `fail-on-vulnerability-severity`    | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | Lowest vulnerability severity that fails the step. `high` means `high` and `critical`.                                             |
+| `fail-on-unchecked-vulnerabilities` | string                                       | No       | `"false"` | If set to `"true"`, the step fails when vulnerabilities could not be checked for some packages. Otherwise it only warns.           |
+| `accepted-vulnerabilities`          | string                                       | No       | `""`      | Path to a JSON file, relative to `working-directory`, that lists accepted vulnerabilities. Accepted findings do not fail the step. |
+| `enable-metadata-check`             | string                                       | No       | `"false"` | If set to `"true"`, requests additional npm metadata checks. Requires `package.json`.                                              |
 
 ## 6. Public Outputs
 
 The Action publishes the following outputs:
 
-| Name                            | Type   | Description                                                   |
-| ------------------------------- | ------ | ------------------------------------------------------------- |
-| `analysis-id`                   | string | Analysis ID returned by the service                           |
-| `malware-count`                 | string | Number of malware findings                                    |
-| `vulnerability-count`           | string | Number of vulnerability findings                              |
-| `vulnerability-unknown-count`   | string | Number of unknown severity vulnerability findings             |
-| `vulnerability-low-count`       | string | Number of low severity vulnerability findings                 |
-| `vulnerability-moderate-count`  | string | Number of moderate severity vulnerability findings            |
-| `vulnerability-high-count`      | string | Number of high severity vulnerability findings                |
-| `vulnerability-critical-count`  | string | Number of critical severity vulnerability findings            |
-| `vulnerability-unchecked-count` | string | Number of packages whose vulnerabilities could not be checked |
+| Name                            | Type   | Description                                                                  |
+| ------------------------------- | ------ | ---------------------------------------------------------------------------- |
+| `analysis-id`                   | string | Analysis ID returned by the service                                          |
+| `malware-count`                 | string | Number of malware findings                                                   |
+| `vulnerability-count`           | string | Number of vulnerability findings                                             |
+| `vulnerability-unknown-count`   | string | Number of unknown severity vulnerability findings                            |
+| `vulnerability-low-count`       | string | Number of low severity vulnerability findings                                |
+| `vulnerability-moderate-count`  | string | Number of moderate severity vulnerability findings                           |
+| `vulnerability-high-count`      | string | Number of high severity vulnerability findings                               |
+| `vulnerability-critical-count`  | string | Number of critical severity vulnerability findings                           |
+| `vulnerability-unchecked-count` | string | Number of packages whose vulnerabilities could not be checked                |
+| `vulnerability-accepted-count`  | string | Number of vulnerability findings accepted through `accepted-vulnerabilities` |
 
 Notes:
 
@@ -116,6 +118,9 @@ Notes:
 - `vulnerability-unchecked-count` covers packages the vulnerability database gave
   no answer for. They are not part of `vulnerability-count`. When it is above
   `0`, the Action also writes a workflow warning.
+- `vulnerability-accepted-count` covers returned findings that the service marked
+  as accepted. They are also part of `vulnerability-count` and the
+  severity-specific counts.
 - Severity-specific counts are derived from normalized vulnerability severities.
 - When `GITHUB_STEP_SUMMARY` is available, the Action also writes a Markdown
   summary table for human-readable CI output.
@@ -141,7 +146,15 @@ Request body shape:
   "manager": "npm | pnpm | yarn | bun, optional",
   "packageJsonContent": "string, optional",
   "options": {
-    "enableMetadataCheck": true
+    "enableMetadataCheck": true,
+    "acceptedVulnerabilities": [
+      {
+        "id": "string",
+        "package": "string, optional",
+        "reason": "string",
+        "expires": "YYYY-MM-DD"
+      }
+    ]
   }
 }
 ```
@@ -155,6 +168,9 @@ Behavior:
   provided
 - `options.enableMetadataCheck` is included only when
   `enable-metadata-check: "true"`
+- `options.acceptedVulnerabilities` is the content of the
+  `accepted-vulnerabilities` file. It is included only when the input is set and
+  the list is not empty
 
 Validation rules enforced by the Action before sending:
 
@@ -162,6 +178,8 @@ Validation rules enforced by the Action before sending:
 - If a lockfile is sent, the package manager must be known.
   `package-manager` is matched case-insensitively and must be `npm`, `pnpm`,
   `yarn`, or `bun`.
+- If `accepted-vulnerabilities` is set, the file must exist and contain a JSON
+  array. The service validates the entries.
 - The Action aborts the analysis request after 120 seconds, including time
   spent reading the response body.
   Additional server-side validation may still apply.
@@ -172,6 +190,24 @@ Vulnerability failure threshold:
 - Supported threshold values are `off`, `low`, `moderate`, `high`, and `critical`.
 - The default threshold is `high`.
 - Severity aliases are normalized so `medium` is treated as `moderate`.
+
+Accepted vulnerabilities:
+
+- Each entry has `id` (advisory ID or alias, case-insensitive), `reason` (1 to
+  300 characters), `expires` (`YYYY-MM-DD`, valid until the end of that day in
+  UTC), and optionally `package`. Without `package`, the entry applies to every
+  package.
+- The service rejects unknown fields, invalid values, IDs that start with `MAL-`,
+  and lists with more than 200 entries.
+- Accepted findings are left out of the vulnerability failure decision only.
+  Malware and issues in Node.js itself cannot be accepted.
+- The Action writes a workflow warning and a job summary entry for entries that
+  expired or matched no finding.
+- The Action does not fail when the response mentions neither accepted findings
+  nor unused entries. This can be normal, for example when some packages could
+  not be checked.
+- On pull requests, the list comes from the pull request itself. Changes to the
+  file need a human review, for example through CODEOWNERS.
 
 ## 8. Data Handling for Public Consumers
 
@@ -184,6 +220,7 @@ The Action may transmit:
 - the raw contents of `package.json`
 - the inferred or configured package manager
 - the metadata-check flag
+- the contents of the `accepted-vulnerabilities` file, including the reasons
 
 The Action does not read arbitrary files outside the GitHub workspace.
 
@@ -199,12 +236,15 @@ The Action fails in the following situations:
 - neither a supported lockfile nor `package.json` is available
 - the API returns a non-success status with either a JSON or non-JSON body
 - the HTTP response is not valid JSON on an otherwise successful response
-- a successful response is not a JSON object, or `malware` / `vulnerabilities`
-  are present but are not arrays
+- a successful response is not a JSON object, or `malware`, `vulnerabilities`, or
+  `unusedAcceptances` are present but are not arrays
 - `package-manager` is set to a value other than `npm`, `pnpm`, `yarn`, or `bun`
 - the analysis request exceeds the 120 second timeout or fails before a
   response is received
-- a vulnerability is returned at or above `fail-on-vulnerability-severity`
+- a vulnerability that is not accepted is returned at or above
+  `fail-on-vulnerability-severity`
+- the `accepted-vulnerabilities` file is missing, cannot be read, or is not a
+  valid JSON array, or the service rejects one of its entries
 - malware is detected and `fail-on-malware` is not set to `"false"`
 - vulnerabilities could not be checked for some packages and
   `fail-on-unchecked-vulnerabilities` is `"true"`
@@ -226,6 +266,12 @@ Representative error messages:
 - `PackageScanner: blocking vulnerabilities detected at or above high: 1`
 - `PackageScanner: malicious packages detected: 1`
 - `PackageScanner: vulnerabilities could not be checked for packages: 1`
+- `PackageScanner: accepted-vulnerabilities file not found: ...`
+- `PackageScanner: accepted-vulnerabilities file could not be read: ...`
+- `PackageScanner: accepted-vulnerabilities file is not valid JSON: ...`
+- `PackageScanner: accepted-vulnerabilities file must contain a JSON array: ...`
+- `PackageScanner: accepted-vulnerabilities path must stay within the GitHub workspace.`
+- `PackageScanner: the accepted-vulnerabilities list was rejected (400): ...`
 
 ## 10. Response Contract Used by the Action
 
@@ -243,7 +289,8 @@ The Action expects a JSON response that can provide:
     "total": 0,
     "vulnerabilityCount": 0,
     "vulnerabilityUncheckedCount": 0
-  }
+  },
+  "unusedAcceptances": []
 }
 ```
 
@@ -259,6 +306,11 @@ The Action uses these values as follows:
 - `summary.vulnerabilityUncheckedCount` when it is a non-negative integer,
   otherwise `0` -> `vulnerability-unchecked-count`. The service omits the field
   when every package was checked.
+- number of `vulnerabilities` with an `accepted` object -> `vulnerability-accepted-count`
+- `unusedAcceptances` -> workflow warning and job summary. The service omits the
+  field when there is nothing to report.
+- `details.issues` of a rejected request -> error message, only for issues about
+  `options.acceptedVulnerabilities`
 - `summary.total` -> console summary only, not a formal Action output
 
 Consumers of this Action should rely on the documented outputs, not on the full

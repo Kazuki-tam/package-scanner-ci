@@ -3,6 +3,7 @@ import path from "node:path";
 
 import {
   countVulnerabilitiesAtOrAboveSeverity,
+  resolveAcceptedVulnerabilitiesInput,
   resolveLockfileInput,
   resolvePackageJsonInput,
   resolveWorkingDirectory,
@@ -18,6 +19,7 @@ import {
   postAnalyzeRequest,
 } from "../infrastructure/index.js";
 import { formatUncheckedWarning } from "./format-unchecked-warning.js";
+import { formatUnusedAcceptancesWarning } from "./format-unused-acceptances-warning.js";
 
 export type RunPackageScannerActionResult = ParsedCiAnalyzeResult;
 
@@ -65,6 +67,7 @@ export async function runPackageScannerAction({
     manager,
     packageJsonContent,
     enableMetadataCheck: env.PACKAGE_SCANNER_ENABLE_METADATA_CHECK === "true",
+    acceptedVulnerabilities: resolveAcceptedVulnerabilitiesInput(workingDirectory, env, readDeps),
   });
 
   const response = await postAnalyzeRequest(
@@ -91,6 +94,7 @@ export async function runPackageScannerAction({
     vulnerabilityCount: parsed.vulnerabilityCount,
     vulnerabilitySeverityCounts: parsed.vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount: parsed.vulnerabilityUncheckedCount,
+    vulnerabilityAcceptedCount: parsed.vulnerabilityAcceptedCount,
   };
   const writeDeps = { appendFileSync: fsModule.appendFileSync };
 
@@ -99,6 +103,7 @@ export async function runPackageScannerAction({
     env.GITHUB_STEP_SUMMARY,
     {
       ...report,
+      unusedAcceptances: parsed.unusedAcceptances,
       totalPackages: parsed.totalPackages,
       failOnMalware,
       failOnUnchecked,
@@ -107,9 +112,12 @@ export async function runPackageScannerAction({
     writeDeps,
   );
 
-  // Written before any failure below, so it is not lost when the step fails for another reason.
+  // Written before any failure below, so they are not lost when the step fails for another reason.
   if (parsed.vulnerabilityUncheckedCount > 0) {
     writeStdout(formatUncheckedWarning(parsed.vulnerabilityUncheckedCount, parsed.totalPackages));
+  }
+  if (parsed.unusedAcceptances.length > 0) {
+    writeStdout(formatUnusedAcceptancesWarning(parsed.unusedAcceptances));
   }
 
   if (failOnMalware && parsed.malwareCount > 0) {
