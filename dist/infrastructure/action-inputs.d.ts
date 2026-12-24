@@ -9,5 +9,10 @@ export interface ResolveLockfileInputResult {
 }
 export declare function resolveLockfileInput(dir: string, env: NodeJS.ProcessEnv, { existsSync, readFileSync, realpathSync, pathModule, }?: PathFsDeps): ResolveLockfileInputResult;
 export declare function resolvePackageJsonInput(dir: string, env: NodeJS.ProcessEnv, { existsSync, readFileSync, realpathSync, pathModule, }?: PathFsDeps): string | undefined;
+/**
+ * Reads the accepted list. Only the outer shape is checked here; the API
+ * validates the entries. Returns undefined when the input is not set.
+ */
+export declare function resolveAcceptedVulnerabilitiesInput(dir: string, env: NodeJS.ProcessEnv, { existsSync, readFileSync, realpathSync, pathModule, }?: PathFsDeps): unknown[] | undefined;
 export declare function resolveWorkingDirectory(env: NodeJS.ProcessEnv, cwd: string, pathModule?: typeof path): string;
 //# sourceMappingURL=action-inputs.d.ts.map

@@ -1,12 +1,19 @@
 import fs from "node:fs";
 
 import {
+  countAcceptedVulnerabilities,
+  describeUnusedAcceptance,
+  type UnusedAcceptance,
+} from "../domain/accepted-vulnerability.js";
+import {
   countVulnerabilitiesBySeverity,
   VULNERABILITY_SEVERITY_ORDER,
   type VulnerabilitySeverityCounts,
   type VulnerabilitySeverityThreshold,
 } from "../domain/vulnerability.js";
+import { toSafeMarkdownText } from "./safe-text.js";
 
+export type { UnusedAcceptance } from "../domain/accepted-vulnerability.js";
 export {
   countVulnerabilitiesAtOrAboveSeverity,
   countVulnerabilitiesBySeverity,
@@ -49,12 +56,14 @@ export function writeGitHubOutputs(
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount,
+    vulnerabilityAcceptedCount,
   }: {
     analysisId: string;
     malwareCount: number;
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
+    vulnerabilityAcceptedCount: number;
   },
   { appendFileSync = fs.appendFileSync }: { appendFileSync?: typeof fs.appendFileSync } = {},
 ): void {
@@ -71,6 +80,7 @@ export function writeGitHubOutputs(
       vulnerabilitySeverityCounts[severity],
     ]),
     ["vulnerability-unchecked-count", vulnerabilityUncheckedCount],
+    ["vulnerability-accepted-count", vulnerabilityAcceptedCount],
   ];
 
   for (const [name, value] of entries) {
@@ -81,7 +91,10 @@ export function writeGitHubOutputs(
 export interface CiAnalyzeSuccessResponse {
   analysisId?: string;
   malware?: unknown[];
+  /** Accepted findings stay in the list and carry `accepted: { reason, expires }`. */
   vulnerabilities?: unknown[];
+  /** Accepted entries that had no effect. Omitted when there is nothing to report. */
+  unusedAcceptances?: unknown[];
   summary?: {
     total?: number;
     vulnerabilityCount?: number;
@@ -98,6 +111,9 @@ export interface ParsedCiAnalyzeResult {
   vulnerabilityCount: number;
   vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
   vulnerabilityUncheckedCount: number;
+  /** Accepted findings. They are also part of `vulnerabilityCount` and the severity counts. */
+  vulnerabilityAcceptedCount: number;
+  unusedAcceptances: UnusedAcceptance[];
   totalPackages: number | null;
 }
 
@@ -121,6 +137,21 @@ function readArray(value: unknown, field: string): unknown[] {
   return value;
 }
 
+function toUnusedAcceptance(value: unknown): UnusedAcceptance {
+  const entry = (value ?? {}) as Record<string, unknown>;
+  const readText = (field: string): string | undefined => {
+    const text = entry[field];
+    return typeof text === "string" && text ? text : undefined;
+  };
+
+  return {
+    id: readText("id") ?? "unknown entry",
+    package: readText("package"),
+    expires: readText("expires"),
+    status: readText("status") ?? "unknown status",
+  };
+}
+
 function readNonNegativeInteger(value: unknown): number | undefined {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     return undefined;
@@ -137,6 +168,8 @@ export function writeGitHubStepSummary(
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount,
+    vulnerabilityAcceptedCount,
+    unusedAcceptances,
     totalPackages,
     failOnMalware,
     failOnUnchecked,
@@ -147,6 +180,8 @@ export function writeGitHubStepSummary(
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
+    vulnerabilityAcceptedCount: number;
+    unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
     failOnMalware: boolean;
     failOnUnchecked: boolean;
@@ -173,11 +208,23 @@ export function writeGitHubStepSummary(
     `| High | ${vulnerabilitySeverityCounts.high} |`,
     `| Critical | ${vulnerabilitySeverityCounts.critical} |`,
     `| Vulnerabilities not checked | ${vulnerabilityUncheckedCount} |`,
+    `| Vulnerabilities accepted | ${vulnerabilityAcceptedCount} |`,
     "",
     ...(vulnerabilityUncheckedCount > 0
       ? [
           "> [!WARNING]",
           `> The vulnerability database did not respond for ${vulnerabilityUncheckedCount} packages. Re-run the scan before treating them as clean.`,
+          "",
+        ]
+      : []),
+    ...(unusedAcceptances.length > 0
+      ? [
+          "> [!WARNING]",
+          "> Some accepted-vulnerabilities entries had no effect:",
+          ">",
+          ...unusedAcceptances.map(
+            (entry) => `> - ${toSafeMarkdownText(describeUnusedAcceptance(entry))}`,
+          ),
           "",
         ]
       : []),
@@ -206,6 +253,10 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount: readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0,
+    vulnerabilityAcceptedCount: countAcceptedVulnerabilities(vulnerabilities),
+    unusedAcceptances: readArray(record.unusedAcceptances, "unusedAcceptances").map(
+      toUnusedAcceptance,
+    ),
     totalPackages: readNonNegativeInteger(summary?.total) ?? null,
   };
 }

@@ -36,12 +36,13 @@ the GitHub Action integration layer.
 
 Current hardening measures in this repository include:
 
-- rejecting `working-directory`, `lockfile`, and `package-json` paths that
-  escape the GitHub workspace
+- rejecting `working-directory`, `lockfile`, `package-json`, and
+  `accepted-vulnerabilities` paths that escape the GitHub workspace
 - sending requests only to `https://www.package-scanner.dev`
 - accepting only `npm`, `pnpm`, `yarn`, and `bun` as `package-manager`
 - timing out analysis requests after 120 seconds
 - validating GitHub Actions output values before writing to `GITHUB_OUTPUT`
 - sanitizing API-derived values before writing them to logs or
   `GITHUB_STEP_SUMMARY`
-- avoiding raw upstream response bodies in default error messages
+- avoiding raw upstream response bodies in default error messages; only
+  sanitized validation issues about `accepted-vulnerabilities` are shown

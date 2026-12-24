@@ -156,6 +156,70 @@ export function resolvePackageJsonInput(
   return readFileIfExists(absolutePath, { existsSync, readFileSync });
 }
 
+/**
+ * Reads the accepted list. Only the outer shape is checked here; the API
+ * validates the entries. Returns undefined when the input is not set.
+ */
+export function resolveAcceptedVulnerabilitiesInput(
+  dir: string,
+  env: NodeJS.ProcessEnv,
+  {
+    existsSync = fs.existsSync,
+    readFileSync = fs.readFileSync,
+    realpathSync = defaultRealpathSync,
+    pathModule = path,
+  }: PathFsDeps = {},
+): unknown[] | undefined {
+  const input = getTrimmedEnv(env, "PACKAGE_SCANNER_ACCEPTED_VULNERABILITIES");
+
+  if (!input) {
+    return undefined;
+  }
+
+  const absolutePath = resolveWorkspaceScopedPath(dir, input, "accepted-vulnerabilities path", {
+    existsSync,
+    realpathSync,
+    pathModule,
+  });
+  let content: string | undefined;
+
+  try {
+    content = readFileIfExists(absolutePath, { existsSync, readFileSync });
+  } catch (error) {
+    throw new Error(
+      `PackageScanner: accepted-vulnerabilities file could not be read: ${absolutePath} (${toErrorDetail(error)})`,
+      { cause: error },
+    );
+  }
+
+  if (content === undefined) {
+    throw new Error(`PackageScanner: accepted-vulnerabilities file not found: ${absolutePath}`);
+  }
+
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(content);
+  } catch (error) {
+    throw new Error(
+      `PackageScanner: accepted-vulnerabilities file is not valid JSON: ${absolutePath} (${toErrorDetail(error)})`,
+      { cause: error },
+    );
+  }
+
+  if (!Array.isArray(parsed)) {
+    throw new Error(
+      `PackageScanner: accepted-vulnerabilities file must contain a JSON array: ${absolutePath}`,
+    );
+  }
+
+  return parsed;
+}
+
+function toErrorDetail(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function resolveWorkingDirectory(
   env: NodeJS.ProcessEnv,
   cwd: string,

@@ -7,6 +7,22 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+### Added
+
+- `accepted-vulnerabilities` input: a JSON file with vulnerabilities your team
+  accepted, each with a reason and an expiry date. Accepted findings are still
+  reported and counted, but do not fail the step. Malware cannot be accepted.
+  Without the input, the action passes and fails as before
+- `vulnerability-accepted-count` output and a job summary row for the number of
+  accepted findings
+- a workflow warning and a job summary entry for accepted entries that expired or
+  matched no finding
+
+### Security
+
+- sanitize every failure message before writing it to the log, so that file
+  names, file content, and API text cannot form workflow commands
+
 ## [1.1.0] - 2026-12-23
 
 ### Added

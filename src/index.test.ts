@@ -410,6 +410,8 @@ describe("package-scanner action helper", () => {
         critical: 0,
       },
       vulnerabilityUncheckedCount: 0,
+      vulnerabilityAcceptedCount: 0,
+      unusedAcceptances: [],
       totalPackages: 4,
     });
     expect(fsModule.writes).toEqual([
@@ -422,6 +424,7 @@ describe("package-scanner action helper", () => {
       { path: "/tmp/github-output.txt", value: "vulnerability-high-count=0\n" },
       { path: "/tmp/github-output.txt", value: "vulnerability-critical-count=0\n" },
       { path: "/tmp/github-output.txt", value: "vulnerability-unchecked-count=0\n" },
+      { path: "/tmp/github-output.txt", value: "vulnerability-accepted-count=0\n" },
     ]);
   });
 
@@ -468,7 +471,7 @@ describe("package-scanner action helper", () => {
     expect(fsModule.writes).toContainEqual({
       path: "/tmp/step-summary.md",
       value:
-        "## PackageScanner summary\n\n| Metric | Value |\n| --- | ---: |\n| Analysis ID | <code>an_summary</code> |\n| Packages scanned | 3 |\n| Malware findings | 0 |\n| Vulnerabilities | 4 |\n| Unknown | 1 |\n| Low | 1 |\n| Moderate | 1 |\n| High | 0 |\n| Critical | 1 |\n| Vulnerabilities not checked | 0 |\n\nBlocking policy: malware disabled, vulnerabilities at or above `off`, unchecked packages disabled.\n\n",
+        "## PackageScanner summary\n\n| Metric | Value |\n| --- | ---: |\n| Analysis ID | <code>an_summary</code> |\n| Packages scanned | 3 |\n| Malware findings | 0 |\n| Vulnerabilities | 4 |\n| Unknown | 1 |\n| Low | 1 |\n| Moderate | 1 |\n| High | 0 |\n| Critical | 1 |\n| Vulnerabilities not checked | 0 |\n| Vulnerabilities accepted | 0 |\n\nBlocking policy: malware disabled, vulnerabilities at or above `off`, unchecked packages disabled.\n\n",
     });
   });
 
@@ -503,7 +506,7 @@ describe("package-scanner action helper", () => {
     expect(fsModule.writes).toContainEqual({
       path: "/tmp/step-summary.md",
       value:
-        "## PackageScanner summary\n\n| Metric | Value |\n| --- | ---: |\n| Analysis ID | <code>bad&#124;id &lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;</code> |\n| Packages scanned | 1 |\n| Malware findings | 0 |\n| Vulnerabilities | 0 |\n| Unknown | 0 |\n| Low | 0 |\n| Moderate | 0 |\n| High | 0 |\n| Critical | 0 |\n| Vulnerabilities not checked | 0 |\n\nBlocking policy: malware disabled, vulnerabilities at or above `off`, unchecked packages disabled.\n\n",
+        "## PackageScanner summary\n\n| Metric | Value |\n| --- | ---: |\n| Analysis ID | <code>bad&#124;id &lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;</code> |\n| Packages scanned | 1 |\n| Malware findings | 0 |\n| Vulnerabilities | 0 |\n| Unknown | 0 |\n| Low | 0 |\n| Moderate | 0 |\n| High | 0 |\n| Critical | 0 |\n| Vulnerabilities not checked | 0 |\n| Vulnerabilities accepted | 0 |\n\nBlocking policy: malware disabled, vulnerabilities at or above `off`, unchecked packages disabled.\n\n",
     });
   });
 
@@ -1036,7 +1039,9 @@ describe("package-scanner action helper", () => {
         value: "vulnerability-unchecked-count=3\n",
       });
       const summary = writes.find((write) => write.path === "/tmp/step-summary.md")?.value;
-      expect(summary).toContain("| Vulnerabilities not checked | 3 |\n\n> [!WARNING]\n> The");
+      expect(summary).toContain(
+        "| Vulnerabilities not checked | 3 |\n| Vulnerabilities accepted | 0 |\n\n> [!WARNING]\n> The",
+      );
       expect(summary).toContain("unchecked packages disabled.");
     });
 

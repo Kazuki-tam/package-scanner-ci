@@ -155,6 +155,62 @@ monorepo やサブフォルダ配置のアプリで最もよくある設定で�
     fail-on-unchecked-vulnerabilities: "true"
 ```
 
+### 脆弱性を受け入れる
+
+修正版がない脆弱性や、自分たちの使い方では影響しない脆弱性があります。チームで受け入れると決めたら、毎回失敗しないように、JSON ファイルに一覧を書きます。
+
+```json
+[
+  {
+    "id": "GHSA-xxxx-xxxx-xxxx",
+    "package": "example",
+    "reason": "Only used by the build",
+    "expires": "2027-03-31"
+  }
+]
+```
+
+| 項目      | 必須   | 説明                                                                                                                           |
+| --------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `id`      | はい   | アドバイザリーの ID、または CVE などの別名です。大文字と小文字は区別しません。`MAL-` で始まる ID（マルウェア）は拒否されます。 |
+| `package` | いいえ | パッケージ名です。省略すると、すべてのパッケージが対象になります。                                                             |
+| `reason`  | はい   | 受け入れる理由です（1〜300 文字）。                                                                                            |
+| `expires` | はい   | 有効な最後の日です（`YYYY-MM-DD`）。UTC でその日の終わりまで有効です。                                                         |
+
+一覧に書けるのは 200 件までです。上記以外の項目名は拒否されます。
+
+次に、ファイルのパスを Action に指定します。パスは `working-directory` からの相対パスで、その中に収まっている必要があります。
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    accepted-vulnerabilities: ".github/accepted-vulnerabilities.json"
+```
+
+動作は次のように変わります。
+
+- 受け入れた脆弱性では step が失敗しません
+- 受け入れた脆弱性も `vulnerability-count` と重大度別の件数に含まれ、受け入れた件数は `vulnerability-accepted-count` に出力されます
+- マルウェアと Node.js 本体の問題は受け入れられません
+
+効果がなかった項目があると、Action は workflow の実行結果と job summary に警告を出します。
+
+- 期限切れの項目: 対象の脆弱性は再び判定の対象になり、step が失敗することがあります
+- 一致する脆弱性がなかった項目: 削除できます。該当しうるパッケージをすべて確認できたときだけ報告されます
+
+**このファイルの変更には、レビューを必須にしてください。** pull request では、その pull request に含まれる一覧が使われます。そのため、1 つの pull request で脆弱なパッケージを追加し、同時にその脆弱性を受け入れて、スキャンを成功させることができます。このファイルと、それを指定する workflow の変更は、必ず人がレビューするようにしてください。たとえば、次のように `.github/CODEOWNERS` に追加し、対象ブランチで「Require review from Code Owners」を有効にします。
+
+```text
+/.github/accepted-vulnerabilities.json @your-org/security-team
+/.github/workflows/ @your-org/security-team
+/.github/CODEOWNERS @your-org/security-team
+```
+
+workflow で `paths` フィルタを使っている場合は、一覧を変更したときにもスキャンが実行されるように、このファイルを追加してください。
+
+このファイルは、依存関係のファイルと一緒に PackageScanner へ送信されます。`reason` に機密情報を書かないでください。
+
 ### メタデータチェックを有効にする
 
 追加の npm メタデータチェックを要求する場合は `enable-metadata-check: "true"` を指定します。これには `package.json` が必要です。
@@ -179,6 +235,7 @@ monorepo やサブフォルダ配置のアプリで最もよくある設定で�
 - `vulnerability-high-count`
 - `vulnerability-critical-count`
 - `vulnerability-unchecked-count`
+- `vulnerability-accepted-count`
 
 後続 step でレポートやワークフロー制御に利用できます。
 
@@ -194,6 +251,7 @@ monorepo やサブフォルダ配置のアプリで最もよくある設定で�
     VULNERABILITY_HIGH_COUNT: ${{ steps.scan.outputs.vulnerability-high-count }}
     VULNERABILITY_CRITICAL_COUNT: ${{ steps.scan.outputs.vulnerability-critical-count }}
     VULNERABILITY_UNCHECKED_COUNT: ${{ steps.scan.outputs.vulnerability-unchecked-count }}
+    VULNERABILITY_ACCEPTED_COUNT: ${{ steps.scan.outputs.vulnerability-accepted-count }}
   run: |
     echo "analysis=${ANALYSIS_ID}"
     echo "malware=${MALWARE_COUNT}"
@@ -202,6 +260,7 @@ monorepo やサブフォルダ配置のアプリで最もよくある設定で�
     echo "high=${VULNERABILITY_HIGH_COUNT}"
     echo "critical=${VULNERABILITY_CRITICAL_COUNT}"
     echo "unchecked=${VULNERABILITY_UNCHECKED_COUNT}"
+    echo "accepted=${VULNERABILITY_ACCEPTED_COUNT}"
 ```
 
 `GITHUB_STEP_SUMMARY` が利用可能な場合、この Action は GitHub Actions の job summary に Markdown の要約も書き込みます。
@@ -278,6 +337,7 @@ GitHub Actions の `schedule` は UTC 基準です。チームの運用に合わ
 - `package.json` の生内容
 - 推定または設定されたパッケージマネージャ
 - metadata-check フラグ
+- `accepted-vulnerabilities` で指定したファイルの内容（理由を含む）
 
 パスはチェックアウト済み GitHub workspace 内に収まっていなければなりません。絶対パスや workspace 外へのパストラバーサルは拒否されます。
 
@@ -307,6 +367,8 @@ Action がロックファイルや `package.json` を見つけられないと報
 - ブロッキング対象の脆弱性しきい値
 - マルウェア検出
 - 確認できなかったパッケージ（`fail-on-unchecked-vulnerabilities` が `"true"` の場合）。時間をおいて job を再実行してください
+- `accepted-vulnerabilities` のファイルがない、正しい JSON 配列ではない、または API に拒否された項目がある。原因はエラーメッセージに表示されます
+- 受け入れた脆弱性の `expires` の日付が過ぎた
 - ネットワークまたは API エラー
 - GitHub workspace 外を指す不正なファイルパス
 
