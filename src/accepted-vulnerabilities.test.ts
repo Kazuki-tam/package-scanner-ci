@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   createRequestFailedMessage,
+  formatAnalysisSuccessLog,
+  formatFailureLog,
   formatUnusedAcceptancesWarning,
   parseCiAnalyzeSuccessResponse,
   runPackageScannerAction,
@@ -150,12 +152,16 @@ describe("accepted vulnerabilities", () => {
       expect(requests).toEqual([]);
     });
 
-    it("without letting its content form a workflow command", async () => {
-      writeList("x\n::error::a ##[add-mask]b");
+    it("without letting its content or real name form a workflow command", async () => {
+      const realName = "x\n::error::name";
+      writeList("x\n::error::a ##[add-mask]b", realName);
+      fs.symlinkSync(realName, path.join(workspace, LIST_FILE));
       const { error } = await run();
+      const line = formatFailureLog(new Error(error));
 
-      expect(error).toContain("not valid JSON");
-      expect(error).not.toMatch(/[\r\n]|##\[/);
+      expect(error).toContain(realName);
+      expect(line).toMatch(/^PackageScanner: accepted-vulnerabilities file is not valid JSON: /);
+      expect(line).not.toMatch(/[\r\n]|##\[/);
     });
 
     it("when it is not an array", async () => {
@@ -277,7 +283,7 @@ describe("accepted vulnerabilities", () => {
           code: "VALIDATION_ERROR",
           details: {
             issues: [
-              { path: "options.acceptedVulnerabilities.0.expires", message: "Invalid\ndate" },
+              { path: "options.acceptedVulnerabilities.0.expires", message: "Invalid date" },
               { path: "lockfileContent", message: "secret" },
               null,
             ],
@@ -305,6 +311,17 @@ describe("accepted vulnerabilities", () => {
       /acceptedVulnerabilities\.9: bad; and 2 more$/,
     );
     expect(formatUnusedAcceptancesWarning(entries)).toMatch(/CVE-19 [^;]+; and 5 more\.$/);
+  });
+
+  it("neutralizes legacy commands in the log lines", () => {
+    expect(
+      formatAnalysisSuccessLog({
+        analysisId: "an_x\u2028##[add-mask]1",
+        totalPackages: 1,
+        malwareCount: 0,
+      }),
+    ).toBe("PackageScanner: analysis an_x ## [add-mask]1, packages 1, malware 0");
+    expect(formatFailureLog("not an error")).toBe("PackageScanner: unknown action error");
   });
 
   it("tolerates incomplete entries and unknown statuses in unusedAcceptances", () => {

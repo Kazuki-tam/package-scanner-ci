@@ -1,5 +1,4 @@
 import { normalizePackageManager } from "../domain/lockfile.js";
-import { toSafeLogText } from "./safe-text.js";
 import { getTrimmedEnv } from "./action-inputs.js";
 export const DEFAULT_API_BASE_URL = "https://www.package-scanner.dev";
 export const ANALYZE_REQUEST_TIMEOUT_MS = 120_000;
@@ -108,7 +107,7 @@ function readAcceptedVulnerabilityIssues(response) {
     return issues.flatMap((issue) => typeof issue?.path === "string" &&
         typeof issue.message === "string" &&
         issue.path.startsWith(ACCEPTED_VULNERABILITIES_PATH)
-        ? [toSafeLogText(`${issue.path}: ${issue.message}`)]
+        ? [`${issue.path}: ${issue.message}`]
         : []);
 }
 export function createRequestFailedMessage(status, responseText) {

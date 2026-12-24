@@ -1,5 +1,4 @@
 import { normalizePackageManager, type PackageManager } from "../domain/lockfile.js";
-import { toSafeLogText } from "./safe-text.js";
 import { getTrimmedEnv } from "./action-inputs.js";
 
 export const DEFAULT_API_BASE_URL = "https://www.package-scanner.dev";
@@ -169,7 +168,7 @@ function readAcceptedVulnerabilityIssues(response: unknown): string[] {
     typeof issue?.path === "string" &&
     typeof issue.message === "string" &&
     issue.path.startsWith(ACCEPTED_VULNERABILITIES_PATH)
-      ? [toSafeLogText(`${issue.path}: ${issue.message}`)]
+      ? [`${issue.path}: ${issue.message}`]
       : [],
   );
 }

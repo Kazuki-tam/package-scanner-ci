@@ -15,5 +15,6 @@ export type { RunPackageScannerActionOptions, RunPackageScannerActionResult, } f
 export { runPackageScannerAction } from "./application/run-package-scanner-action.js";
 export { formatUncheckedWarning } from "./application/format-unchecked-warning.js";
 export { formatUnusedAcceptancesWarning } from "./application/format-unused-acceptances-warning.js";
+export { formatFailureLog } from "./application/format-failure-log.js";
 export { formatAnalysisSuccessLog } from "./application/format-success-log.js";
 //# sourceMappingURL=index.d.ts.map

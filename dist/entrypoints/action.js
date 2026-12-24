@@ -1,6 +1,7 @@
 /**
  * CI helper entrypoint for the GitHub Action.
  */
+import { formatFailureLog } from "../application/format-failure-log.js";
 import { formatAnalysisSuccessLog } from "../application/format-success-log.js";
 import { runPackageScannerAction } from "../application/run-package-scanner-action.js";
 function writeStdout(message) {
@@ -14,8 +15,7 @@ try {
     writeStdout(formatAnalysisSuccessLog(result));
 }
 catch (error) {
-    const message = error instanceof Error ? error.message : "PackageScanner: unknown action error";
-    writeStderr(message);
+    writeStderr(formatFailureLog(error));
     process.exit(1);
 }
 //# sourceMappingURL=action.js.map

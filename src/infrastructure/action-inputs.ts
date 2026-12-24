@@ -7,7 +7,6 @@ import {
   normalizePackageManager,
 } from "../domain/lockfile.js";
 import type { PathFsDeps } from "../support/fs-deps.js";
-import { toSafeLogText } from "./safe-text.js";
 
 function defaultRealpathSync(filePath: fs.PathLike): string {
   return typeof fs.realpathSync.native === "function"
@@ -218,8 +217,7 @@ export function resolveAcceptedVulnerabilitiesInput(
 }
 
 function toErrorDetail(error: unknown): string {
-  // JSON.parse quotes the file in its message, line breaks included.
-  return toSafeLogText(error instanceof Error ? error.message : String(error));
+  return error instanceof Error ? error.message : String(error);
 }
 
 export function resolveWorkingDirectory(

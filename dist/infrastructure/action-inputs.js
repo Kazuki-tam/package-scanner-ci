@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { detectLockfile, inferManagerFromFilename, normalizePackageManager, } from "../domain/lockfile.js";
-import { toSafeLogText } from "./safe-text.js";
 function defaultRealpathSync(filePath) {
     return typeof fs.realpathSync.native === "function"
         ? fs.realpathSync.native(filePath)
@@ -120,8 +119,7 @@ export function resolveAcceptedVulnerabilitiesInput(dir, env, { existsSync = fs.
     return parsed;
 }
 function toErrorDetail(error) {
-    // JSON.parse quotes the file in its message, line breaks included.
-    return toSafeLogText(error instanceof Error ? error.message : String(error));
+    return error instanceof Error ? error.message : String(error);
 }
 export function resolveWorkingDirectory(env, cwd, pathModule = path) {
     const workspace = env.GITHUB_WORKSPACE || cwd;
