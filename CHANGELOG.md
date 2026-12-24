@@ -7,6 +7,11 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+### Changed
+
+- the step fails when a successful response has no `malware` field. Before, such a
+  response counted as a scan without malware
+
 ## [1.2.0] - 2026-12-24
 
 ### Added

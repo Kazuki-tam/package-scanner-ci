@@ -256,7 +256,8 @@ Action は、次の値を提供しうる JSON レスポンスを想定してい�
 Action における利用方法:
 
 - `analysisId` -> `analysis-id`
-- `malware.length` -> `malware-count`
+- `malware.length` -> `malware-count`。このフィールドがない応答では、マルウェアについて
+  何も分からないため、ステップは失敗します
 - `summary.vulnerabilityCount` が 0 以上の整数である場合はその値、それ以外は `vulnerabilities.length` -> `vulnerability-count`
 - 正規化済みの重大度バケット -> `vulnerability-unknown-count`、`vulnerability-low-count`、`vulnerability-moderate-count`、`vulnerability-high-count`、`vulnerability-critical-count`
 - `summary.vulnerabilityUncheckedCount` が 0 以上の整数である場合はその値、それ以外は `0` -> `vulnerability-unchecked-count`。すべて確認できた場合、サービスはこのフィールドを省略します

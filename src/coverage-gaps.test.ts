@@ -202,14 +202,23 @@ describe("ci-api helpers", () => {
 });
 
 describe("action outputs edge cases", () => {
-  it("treats omitted finding lists as empty arrays", () => {
-    expect(parseCiAnalyzeSuccessResponse({ analysisId: "an_empty" })).toMatchObject({
+  it("treats an omitted vulnerability list as an empty array", () => {
+    expect(parseCiAnalyzeSuccessResponse({ analysisId: "an_empty", malware: [] })).toMatchObject({
       malware: [],
       vulnerabilities: [],
       vulnerabilityCount: 0,
       totalPackages: null,
     });
   });
+
+  it.each([{}, { analysisId: "an_empty" }, { malware: null }])(
+    "refuses a response without the malware list: %j",
+    (response) => {
+      expect(() => parseCiAnalyzeSuccessResponse(response)).toThrow(
+        "PackageScanner: response is missing the malware field.",
+      );
+    },
+  );
 
   it("parses responses without an analysis id", () => {
     const parsed = parseCiAnalyzeSuccessResponse({

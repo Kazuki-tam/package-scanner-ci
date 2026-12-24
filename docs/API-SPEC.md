@@ -297,7 +297,8 @@ The Action expects a JSON response that can provide:
 The Action uses these values as follows:
 
 - `analysisId` -> `analysis-id`
-- `malware.length` -> `malware-count`
+- `malware.length` -> `malware-count`. The step fails when the field is missing,
+  because nothing is then known about malware
 - `summary.vulnerabilityCount` when it is a non-negative integer, otherwise
   `vulnerabilities.length` -> `vulnerability-count`
 - normalized severity buckets -> `vulnerability-unknown-count`,

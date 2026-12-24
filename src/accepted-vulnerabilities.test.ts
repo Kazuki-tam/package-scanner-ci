@@ -60,9 +60,12 @@ describe("accepted vulnerabilities", () => {
       cwd: workspace,
       fetchImpl: async (_url, init) => {
         requests.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-        return new Response(JSON.stringify({ analysisId: "an_accepted", ...response }), {
-          status,
-        });
+        return new Response(
+          JSON.stringify({ analysisId: "an_accepted", malware: [], ...response }),
+          {
+            status,
+          },
+        );
       },
       writeStdout: (message) => stdout.push(message),
     }).then(
@@ -326,13 +329,14 @@ describe("accepted vulnerabilities", () => {
 
   it("tolerates incomplete entries and unknown statuses in unusedAcceptances", () => {
     const { unusedAcceptances } = parseCiAnalyzeSuccessResponse({
+      malware: [],
       unusedAcceptances: [null, { id: "CVE-1", status: "expired" }, { id: "CVE-2", status: "new" }],
     });
 
     expect(formatUnusedAcceptancesWarning(unusedAcceptances)).toContain(
       "CVE-1 expired, so its findings count again; unknown entry was not applied (unknown status); CVE-2 was not applied (new).",
     );
-    expect(() => parseCiAnalyzeSuccessResponse({ unusedAcceptances: {} })).toThrow(
+    expect(() => parseCiAnalyzeSuccessResponse({ malware: [], unusedAcceptances: {} })).toThrow(
       /unusedAcceptances must be an array/,
     );
   });
