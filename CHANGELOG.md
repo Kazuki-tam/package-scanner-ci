@@ -7,6 +7,8 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
 ### Added
 
 - `accepted-vulnerabilities` input: a JSON file with vulnerabilities your team
@@ -22,6 +24,8 @@ versioning for its public GitHub Action behavior.
 
 - sanitize every failure message before writing it to the log, so that file
   names, file content, and API text cannot form workflow commands
+- upgrade the transitive development dependency `semver` to `7.8.6`, resolving
+  GHSA-rfgr-cjwv-66j6
 
 ## [1.1.0] - 2026-12-23
 
@@ -113,7 +117,8 @@ is unchanged.
   `https://www.package-scanner.dev`
 - sanitize API-derived values before writing them to `GITHUB_STEP_SUMMARY`
 
-[Unreleased]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.0.4...v1.1.0
 [1.0.4]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.0.2...v1.0.4
 [1.0.2]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.0.1...v1.0.2
