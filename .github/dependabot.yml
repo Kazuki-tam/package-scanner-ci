@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Keeps the commit hashes that the workflows pin their actions to up to date.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
