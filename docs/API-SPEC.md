@@ -34,6 +34,11 @@ This Action is a Composite Action that:
 
 This Action does not perform package analysis locally.
 
+It reports findings in npm packages only. The service also checks the versions of
+Node.js and the package manager that `package.json` declares (`runtime` and
+`packageManagers` in the response). The Action ignores both fields: they do not
+change the outputs, and they do not fail the step.
+
 ## 3. Supported Files
 
 Supported files:

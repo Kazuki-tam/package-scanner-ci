@@ -30,6 +30,8 @@
 
 この Action 自体はローカルでパッケージ解析を行いません。
 
+この Action が扱うのは、npm パッケージの検出結果だけです。サービスは、`package.json` が指定する Node.js とパッケージマネージャーのバージョンも調べますが（レスポンスの `runtime` と `packageManagers`）、Action はどちらも使いません。outputs は変わらず、step の失敗条件にもなりません。
+
 ## 3. 対応ファイル
 
 対応ファイル:
