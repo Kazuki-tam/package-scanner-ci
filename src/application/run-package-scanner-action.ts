@@ -19,6 +19,7 @@ import {
   parseJsonResponseText,
   postAnalyzeRequest,
 } from "../infrastructure/index.js";
+import { formatPrivateWarning } from "./format-private-warning.js";
 import { formatUncheckedWarning } from "./format-unchecked-warning.js";
 import { formatUnusedAcceptancesWarning } from "./format-unused-acceptances-warning.js";
 import { reportSaveOutcome, scanAndSave } from "./save-to-project.js";
@@ -125,6 +126,7 @@ export async function runPackageScannerAction({
     env.GITHUB_STEP_SUMMARY,
     {
       ...report,
+      vulnerabilityPrivateCount: parsed.vulnerabilityPrivateCount,
       unusedAcceptances: parsed.unusedAcceptances,
       totalPackages: parsed.totalPackages,
       failOnMalware,
@@ -135,8 +137,14 @@ export async function runPackageScannerAction({
   );
 
   // Written before any failure below, so they are not lost when the step fails for another reason.
-  if (parsed.vulnerabilityUncheckedCount > 0) {
-    writeStdout(formatUncheckedWarning(parsed.vulnerabilityUncheckedCount, parsed.totalPackages));
+  const unansweredCount = parsed.vulnerabilityUncheckedCount - parsed.vulnerabilityPrivateCount;
+  if (unansweredCount > 0) {
+    writeStdout(formatUncheckedWarning(unansweredCount, parsed.totalPackages));
+  }
+  if (parsed.vulnerabilityPrivateCount > 0) {
+    writeStdout(
+      formatPrivateWarning(parsed.vulnerabilityPrivateCount, projectFile?.privateScopes ?? []),
+    );
   }
   if (parsed.unusedAcceptances.length > 0) {
     writeStdout(formatUnusedAcceptancesWarning(parsed.unusedAcceptances));

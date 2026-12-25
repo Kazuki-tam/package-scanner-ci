@@ -19,6 +19,9 @@ versioning for its public GitHub Action behavior.
 
 ### Changed
 
+- packages that count as private get a warning of their own, which names the
+  scopes. Before, the warning blamed the vulnerability database. The outputs and
+  the result of the step stay the same
 - document that the action does not report or fail on an outdated Node.js version
   or package manager, which the service checks as well
 

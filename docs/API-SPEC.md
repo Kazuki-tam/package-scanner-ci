@@ -123,7 +123,7 @@ Notes:
 - `vulnerability-count` is derived from the response summary when available, and
   otherwise falls back to the length of the returned vulnerability list.
 - `vulnerability-unchecked-count` covers packages the vulnerability database gave
-  no answer for. They are not part of `vulnerability-count`. When it is above
+  no answer for, and packages that count as private. They are not part of `vulnerability-count`. When it is above
   `0`, the Action also writes a workflow warning.
 - `vulnerability-accepted-count` covers returned findings that the service marked
   as accepted. They are also part of `vulnerability-count` and the
@@ -174,8 +174,8 @@ scans and saves in one request:
 - `Authorization: Bearer <token>`, with an OIDC token that the Action requests
   from GitHub. Its audience is the address above
 
-The Action scans again without saving when it gets no token or that address
-answers with a non-success status. Without a project to save to, or for another
+The Action scans again without saving when it gets no token, or when that
+address answers with a non-success status, not in time or not at all. Without a project to save to, or for another
 event, it scans without saving from the start.
 
 Behavior:
@@ -271,7 +271,7 @@ The Action fails in the following situations:
   valid JSON array, or the service rejects one of its entries
 - with `save-to-project`, `.package-scanner.json` is not a JSON object, has an
   invalid `privateScopes`, or leads out of the workspace. Everything else that
-  prevents saving only causes a warning, or a notice for another branch
+  prevents saving only causes a warning, or a notice for another branch or an older run
 - malware is detected and `fail-on-malware` is not set to `"false"`
 - vulnerabilities could not be checked for some packages and
   `fail-on-unchecked-vulnerabilities` is `"true"`
@@ -341,7 +341,7 @@ The Action uses these values as follows:
 - `details.issues` of a rejected request -> error message, only for issues about
   `options.acceptedVulnerabilities`
 - `save` -> `scan-url` when `status` is `saved`. When it is `refused`, its `code`
-  and `message` become a workflow warning. Only `/api/ci/scans` sends the field
+  and `message` become a workflow warning or notice. Only `/api/ci/scans` sends the field
 - `summary.total` -> console summary only, not a formal Action output
 
 Consumers of this Action should rely on the documented outputs, not on the full

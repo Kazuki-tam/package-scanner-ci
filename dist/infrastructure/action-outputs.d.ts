@@ -21,6 +21,8 @@ export interface CiAnalyzeSuccessResponse {
     malware?: unknown[];
     /** Accepted findings stay in the list and carry `accepted: { reason, expires }`. */
     vulnerabilities?: unknown[];
+    /** Private packages carry `isPrivate: true`. */
+    packages?: unknown[];
     /** Accepted entries that had no effect. Omitted when there is nothing to report. */
     unusedAcceptances?: unknown[];
     summary?: {
@@ -38,17 +40,20 @@ export interface ParsedCiAnalyzeResult {
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
+    /** The part of the unchecked packages that count as private, so that nobody was asked. */
+    vulnerabilityPrivateCount: number;
     /** Accepted findings. They are also part of `vulnerabilityCount` and the severity counts. */
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
 }
-export declare function writeGitHubStepSummary(summaryPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }: {
+export declare function writeGitHubStepSummary(summaryPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityPrivateCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }: {
     analysisId: string;
     malwareCount: number;
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
+    vulnerabilityPrivateCount: number;
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;

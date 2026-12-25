@@ -152,7 +152,7 @@ Accept: application/json
 - `POST https://www.package-scanner.dev/api/ci/scans`
 - `Authorization: Bearer <token>`。Action が GitHub から受け取る OIDC トークンで、audience は上の宛先です
 
-トークンを受け取れなかったときと、この宛先が成功以外のステータスを返したときは、保存せずにスキャンし直します。保存先のプロジェクトがわからない場合と、そのほかのイベントでは、最初から保存せずにスキャンします。
+トークンを受け取れなかったときと、この宛先が成功以外のステータスを返したとき、または時間内に応答しなかったときは、保存せずにスキャンし直します。保存先のプロジェクトがわからない場合と、そのほかのイベントでは、最初から保存せずにスキャンします。
 
 挙動:
 
@@ -219,7 +219,7 @@ Accept: application/json
 - 解析リクエストが 120 秒のタイムアウトを超えた、またはレスポンスを受け取る前に失敗した
 - `fail-on-vulnerability-severity` 以上で、受け入れていない脆弱性が返された
 - `accepted-vulnerabilities` のファイルがない、読み取れない、正しい JSON 配列ではない、またはサービスに項目を拒否された
-- `save-to-project` を使う場合に、`.package-scanner.json` が JSON オブジェクトでない、`privateScopes` が正しくない、または workspace の外を指している。保存を妨げるそのほかの問題では警告だけを出します（別のブランチでは notice）
+- `save-to-project` を使う場合に、`.package-scanner.json` が JSON オブジェクトでない、`privateScopes` が正しくない、または workspace の外を指している。保存を妨げるそのほかの問題では警告だけを出します（別のブランチと古い実行では notice）
 - マルウェアが検出され、かつ `fail-on-malware` が `"false"` ではない
 - 脆弱性を確認できなかったパッケージがあり、かつ `fail-on-unchecked-vulnerabilities` が `"true"` である
 
@@ -279,7 +279,7 @@ Action における利用方法:
 - `accepted` オブジェクトを持つ `vulnerabilities` の件数 -> `vulnerability-accepted-count`
 - `unusedAcceptances` -> workflow の警告と job summary。報告するものがない場合、サービスはこのフィールドを省略します
 - 拒否されたリクエストの `details.issues` -> エラーメッセージ。`options.acceptedVulnerabilities` に関するものだけを使います
-- `save` -> `status` が `saved` のとき `scan-url`。`refused` のときは `code` と `message` をもとにワークフローの警告を出します。`/api/ci/scans` だけが返すフィールドです
+- `save` -> `status` が `saved` のとき `scan-url`。`refused` のときは `code` と `message` をもとにワークフローの警告か notice を出します。`/api/ci/scans` だけが返すフィールドです
 - `summary.total` -> コンソール要約のみに利用し、正式な Action output には含めない
 
 この Action の利用者は、バックエンドレスポンス全体ではなく、文書化された outputs に依存してください。

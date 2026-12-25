@@ -97,6 +97,8 @@ export interface CiAnalyzeSuccessResponse {
   malware?: unknown[];
   /** Accepted findings stay in the list and carry `accepted: { reason, expires }`. */
   vulnerabilities?: unknown[];
+  /** Private packages carry `isPrivate: true`. */
+  packages?: unknown[];
   /** Accepted entries that had no effect. Omitted when there is nothing to report. */
   unusedAcceptances?: unknown[];
   summary?: {
@@ -115,6 +117,8 @@ export interface ParsedCiAnalyzeResult {
   vulnerabilityCount: number;
   vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
   vulnerabilityUncheckedCount: number;
+  /** The part of the unchecked packages that count as private, so that nobody was asked. */
+  vulnerabilityPrivateCount: number;
   /** Accepted findings. They are also part of `vulnerabilityCount` and the severity counts. */
   vulnerabilityAcceptedCount: number;
   unusedAcceptances: UnusedAcceptance[];
@@ -172,6 +176,7 @@ export function writeGitHubStepSummary(
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount,
+    vulnerabilityPrivateCount,
     vulnerabilityAcceptedCount,
     unusedAcceptances,
     totalPackages,
@@ -185,6 +190,7 @@ export function writeGitHubStepSummary(
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
+    vulnerabilityPrivateCount: number;
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
@@ -199,6 +205,7 @@ export function writeGitHubStepSummary(
     return;
   }
 
+  const unansweredCount = vulnerabilityUncheckedCount - vulnerabilityPrivateCount;
   const lines = [
     "## PackageScanner summary",
     "",
@@ -217,10 +224,17 @@ export function writeGitHubStepSummary(
     `| Vulnerabilities accepted | ${vulnerabilityAcceptedCount} |`,
     "",
     ...(scanUrl ? [`[Open the saved scan](${scanUrl})`, ""] : []),
-    ...(vulnerabilityUncheckedCount > 0
+    ...(vulnerabilityPrivateCount > 0
       ? [
           "> [!WARNING]",
-          `> The vulnerability database did not respond for ${vulnerabilityUncheckedCount} packages. Re-run the scan before treating them as clean.`,
+          `> ${vulnerabilityPrivateCount} packages count as private. They were only compared with the malware list.`,
+          "",
+        ]
+      : []),
+    ...(unansweredCount > 0
+      ? [
+          "> [!WARNING]",
+          `> The vulnerability database did not respond for ${unansweredCount} packages. Re-run the scan before treating them as clean.`,
           "",
         ]
       : []),
@@ -254,6 +268,8 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
   const vulnerabilitySeverityCounts = countVulnerabilitiesBySeverity(vulnerabilities);
   const vulnerabilityCount =
     readNonNegativeInteger(summary?.vulnerabilityCount) ?? vulnerabilities.length;
+  const vulnerabilityUncheckedCount =
+    readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0;
   const analysisId = typeof record.analysisId === "string" ? record.analysisId : "";
 
   return {
@@ -263,13 +279,25 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
     vulnerabilities,
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
-    vulnerabilityUncheckedCount: readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0,
+    vulnerabilityUncheckedCount,
+    vulnerabilityPrivateCount: Math.min(
+      countPrivatePackages(record.packages),
+      vulnerabilityUncheckedCount,
+    ),
     vulnerabilityAcceptedCount: countAcceptedVulnerabilities(vulnerabilities),
     unusedAcceptances: readArray(record.unusedAcceptances, "unusedAcceptances").map(
       toUnusedAcceptance,
     ),
     totalPackages: readNonNegativeInteger(summary?.total) ?? null,
   };
+}
+
+/** Only for an explanation, so a list of another shape is no reason to fail. */
+function countPrivatePackages(packages: unknown): number {
+  return Array.isArray(packages)
+    ? packages.filter((entry) => (entry as { isPrivate?: unknown } | null)?.isPrivate === true)
+        .length
+    : 0;
 }
 
 function asOptionalRecord(value: unknown): Record<string, unknown> | undefined {

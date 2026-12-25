@@ -9,7 +9,7 @@ export interface SaveScanOptions {
 }
 /**
  * Scans and saves in one request. Returns undefined when there is no result to use, and the scan
- * then has to be made without saving. Only a scan that got no answer in time fails, like any other.
+ * then has to be made without saving.
  */
 export declare function scanAndSave({ env, fetchImpl, body, project, timeoutMs, writeStdout, }: SaveScanOptions): Promise<AnalyzeResponse | undefined>;
 /** Tells what became of the scan, and returns the address of a saved one. */

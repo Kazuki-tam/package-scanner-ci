@@ -410,6 +410,7 @@ describe("package-scanner action helper", () => {
         critical: 0,
       },
       vulnerabilityUncheckedCount: 0,
+      vulnerabilityPrivateCount: 0,
       vulnerabilityAcceptedCount: 0,
       unusedAcceptances: [],
       totalPackages: 4,

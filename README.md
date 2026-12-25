@@ -246,6 +246,11 @@ checked.
 
 A scan that cannot be saved only causes a warning. The result of the scan alone
 decides whether the step passes, and a scan that fails the step is saved too.
+On pull requests, the action reads `privateScopes` from the pull request itself.
+Whoever opens one can add a scope, so that a package is only compared with the
+malware list. The step warns and names the scopes. Require a human review for
+changes to `.package-scanner.json`, for example with CODEOWNERS.
+
 See [Save Scans to a Project](docs/CONSUMER-GUIDE.md#save-scans-to-a-project).
 
 ### Using The Outputs

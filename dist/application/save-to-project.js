@@ -5,12 +5,14 @@ import { toSafeLogText, toSafeWorkflowCommandText } from "../infrastructure/safe
 import { requestWorkflowToken } from "../infrastructure/workflow-token.js";
 /** Runs for other events can hold changes that are not on the branch. The service refuses them. */
 const SAVED_EVENTS = new Set(["push", "schedule", "workflow_dispatch"]);
+/** Usual for a workflow that runs on every branch or is run again, so not worth a warning. */
+const EXPECTED_REFUSALS = new Set(["BRANCH_NOT_LINKED", "NEWER_RUN_SAVED"]);
 function formatNotSavedWarning(reason) {
     return `::warning title=PackageScanner::The scan was not saved to the project. ${toSafeWorkflowCommandText(reason)}`;
 }
 /**
  * Scans and saves in one request. Returns undefined when there is no result to use, and the scan
- * then has to be made without saving. Only a scan that got no answer in time fails, like any other.
+ * then has to be made without saving.
  */
 export async function scanAndSave({ env, fetchImpl, body, project, timeoutMs, writeStdout, }) {
     const event = env.GITHUB_EVENT_NAME ?? "";
@@ -19,7 +21,7 @@ export async function scanAndSave({ env, fetchImpl, body, project, timeoutMs, wr
         return undefined;
     }
     if (!project) {
-        writeStdout(formatNotSavedWarning(`${PROJECT_FILE} next to the lockfile, or in a directory above, must name it as "project": "team-id/project-id". The page of the project shows the file.`));
+        writeStdout(formatNotSavedWarning(`${PROJECT_FILE} next to the lockfile, or in a directory above, must name it as "project": "team-id/project-id". The page of the project shows the file. A download can lose the dot at the start of its name.`));
         return undefined;
     }
     const url = getSaveUrl();
@@ -33,12 +35,19 @@ export async function scanAndSave({ env, fetchImpl, body, project, timeoutMs, wr
     }
     // GitHub then hides it, should it ever get into the log.
     writeStdout(`::add-mask::${token}`);
-    const response = await postAnalyzeRequest(fetchImpl, url, { ...body, project }, timeoutMs, token);
-    if (!response.ok) {
-        writeStdout(formatNotSavedWarning(`The service answered with status ${response.status}.`));
-        return undefined;
+    let reason;
+    try {
+        const response = await postAnalyzeRequest(fetchImpl, url, { ...body, project }, timeoutMs, token);
+        if (response.ok) {
+            return response;
+        }
+        reason = `The service answered with status ${response.status}.`;
     }
-    return response;
+    catch (error) {
+        reason = error.message;
+    }
+    writeStdout(formatNotSavedWarning(reason));
+    return undefined;
 }
 /** Tells what became of the scan, and returns the address of a saved one. */
 export function reportSaveOutcome(response, writeStdout) {
@@ -47,8 +56,7 @@ export function reportSaveOutcome(response, writeStdout) {
         writeStdout(`PackageScanner: saved to the project: ${outcome.url}`);
         return outcome.url;
     }
-    if (outcome?.code === "BRANCH_NOT_LINKED") {
-        // Usual for a workflow that runs on every branch, so it is not worth a warning.
+    if (outcome && EXPECTED_REFUSALS.has(outcome.code)) {
         writeStdout(`::notice title=PackageScanner::The scan was not saved. ${toSafeWorkflowCommandText(outcome.message)}`);
         return undefined;
     }

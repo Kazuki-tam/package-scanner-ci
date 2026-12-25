@@ -204,15 +204,26 @@ describe("a scan that cannot be saved", () => {
     expect(read("output")).not.toContain("scan-url");
   });
 
-  it("is only a notice on another branch", async () => {
-    const save = { status: "refused", code: "BRANCH_NOT_LINKED", message: "Another branch." };
+  it.each([
+    ["a lost connection", new TypeError("fetch failed")],
+    ["no answer in time", new DOMException("late", "TimeoutError")],
+  ])("is checked on its own after %s", async (_name, error) => {
+    answers.save = () => {
+      throw error;
+    };
+    await run();
+
+    expect(warnings()).toHaveLength(1);
+    expectCheckedOnly();
+  });
+
+  it.each(["BRANCH_NOT_LINKED", "NEWER_RUN_SAVED"])("is only a notice for %s", async (code) => {
+    const save = { status: "refused", code, message: "As usual." };
     answers.save = () => Response.json({ ...RESULT, save });
     await run();
 
     expect(warnings()).toEqual([]);
-    expect(log.at(-1)).toBe(
-      "::notice title=PackageScanner::The scan was not saved. Another branch.",
-    );
+    expect(log.at(-1)).toBe("::notice title=PackageScanner::The scan was not saved. As usual.");
   });
 
   it.each([
@@ -229,6 +240,36 @@ describe("a scan that cannot be saved", () => {
 
     expect(warnings()).toHaveLength(1);
     expect(read("output")).not.toContain("scan-url");
+  });
+});
+
+describe("private packages", () => {
+  const packages = [{ isPrivate: true }, { isPrivate: true }, {}, null];
+
+  it("are named as the reason, so that a pull request cannot hide a package quietly", async () => {
+    write(".package-scanner.json", { project: "acme/web", privateScopes: ["@acme", "@evil"] });
+    answers.analyze = () =>
+      Response.json({ ...RESULT, packages, summary: { vulnerabilityUncheckedCount: 2 } });
+    await run({ GITHUB_EVENT_NAME: "pull_request" });
+
+    expect(warnings()).toEqual([
+      expect.stringMatching(/for 2 packages .*private: @acme, @evil\.$/),
+    ]);
+    expect(read("summary")).toContain("2 packages count as private");
+    expect(read("summary")).not.toContain("did not respond");
+    expect(read("output")).toContain("vulnerability-unchecked-count=2\n");
+  });
+
+  it("are told apart from packages that the database gave no answer for", async () => {
+    answers.save = () =>
+      Response.json({ ...SAVED, packages, summary: { vulnerabilityUncheckedCount: 5 } });
+    await run();
+
+    expect(warnings()).toEqual([
+      expect.stringContaining("did not respond"),
+      expect.stringMatching(/for 2 packages that count as private\. [^:]*list\.$/),
+    ]);
+    expect(warnings()[0]).toContain("for 3 packages");
   });
 });
 

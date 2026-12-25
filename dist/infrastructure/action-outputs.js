@@ -74,10 +74,11 @@ function readNonNegativeInteger(value) {
     }
     return value;
 }
-export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }, { appendFileSync = fs.appendFileSync } = {}) {
+export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityPrivateCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }, { appendFileSync = fs.appendFileSync } = {}) {
     if (!summaryPath) {
         return;
     }
+    const unansweredCount = vulnerabilityUncheckedCount - vulnerabilityPrivateCount;
     const lines = [
         "## PackageScanner summary",
         "",
@@ -96,10 +97,17 @@ export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, 
         `| Vulnerabilities accepted | ${vulnerabilityAcceptedCount} |`,
         "",
         ...(scanUrl ? [`[Open the saved scan](${scanUrl})`, ""] : []),
-        ...(vulnerabilityUncheckedCount > 0
+        ...(vulnerabilityPrivateCount > 0
             ? [
                 "> [!WARNING]",
-                `> The vulnerability database did not respond for ${vulnerabilityUncheckedCount} packages. Re-run the scan before treating them as clean.`,
+                `> ${vulnerabilityPrivateCount} packages count as private. They were only compared with the malware list.`,
+                "",
+            ]
+            : []),
+        ...(unansweredCount > 0
+            ? [
+                "> [!WARNING]",
+                `> The vulnerability database did not respond for ${unansweredCount} packages. Re-run the scan before treating them as clean.`,
                 "",
             ]
             : []),
@@ -128,6 +136,7 @@ export function parseCiAnalyzeSuccessResponse(result) {
     const vulnerabilities = readArray(record.vulnerabilities, "vulnerabilities");
     const vulnerabilitySeverityCounts = countVulnerabilitiesBySeverity(vulnerabilities);
     const vulnerabilityCount = readNonNegativeInteger(summary?.vulnerabilityCount) ?? vulnerabilities.length;
+    const vulnerabilityUncheckedCount = readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0;
     const analysisId = typeof record.analysisId === "string" ? record.analysisId : "";
     return {
         analysisId,
@@ -136,11 +145,19 @@ export function parseCiAnalyzeSuccessResponse(result) {
         vulnerabilities,
         vulnerabilityCount,
         vulnerabilitySeverityCounts,
-        vulnerabilityUncheckedCount: readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0,
+        vulnerabilityUncheckedCount,
+        vulnerabilityPrivateCount: Math.min(countPrivatePackages(record.packages), vulnerabilityUncheckedCount),
         vulnerabilityAcceptedCount: countAcceptedVulnerabilities(vulnerabilities),
         unusedAcceptances: readArray(record.unusedAcceptances, "unusedAcceptances").map(toUnusedAcceptance),
         totalPackages: readNonNegativeInteger(summary?.total) ?? null,
     };
+}
+/** Only for an explanation, so a list of another shape is no reason to fail. */
+function countPrivatePackages(packages) {
+    return Array.isArray(packages)
+        ? packages.filter((entry) => entry?.isPrivate === true)
+            .length
+        : 0;
 }
 function asOptionalRecord(value) {
     if (value == null) {

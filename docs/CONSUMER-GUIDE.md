@@ -311,8 +311,15 @@ Good to know:
   the service sends to no one else. These packages count as not checked, so do
   not combine them with `fail-on-unchecked-vulnerabilities`. The step fails when
   the file is not valid JSON or a scope is not valid, because these names would
-  otherwise be sent. On pull requests, the file comes from the pull request, so
-  review changes to it.
+  otherwise be sent.
+- On pull requests, the file comes from the pull request itself. Whoever opens one
+  can add a scope, so that a package is only compared with the malware list. The
+  step warns and names the scopes. Require a human review for changes to the file,
+  for example by adding `.package-scanner.json` to CODEOWNERS.
+- An older run cannot replace the scan of a newer one. If you run it again, it is
+  only checked, with a notice.
+- Browsers can take away the dot at the start of the name when you download
+  `.package-scanner.json`. Put it back before you commit the file.
 
 ## Using the Outputs
 
