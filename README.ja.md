@@ -137,7 +137,7 @@ PR コメントに使う例:
 脆弱性による失敗条件は `fail-on-vulnerability-severity` で調整できます。
 
 - `off`: 脆弱性では失敗させない
-- `low`: どの脆弱性でも失敗させる
+- `low`: どの脆弱性でも失敗させる(重大度が不明なものも含む)
 - `moderate`: `moderate`、`high`、`critical` で失敗させる
 - `high`: `high` または `critical` で失敗させる
 - `critical`: `critical` のみで失敗させる

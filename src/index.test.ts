@@ -292,6 +292,18 @@ describe("package-scanner action helper", () => {
     ).toBe(0);
   });
 
+  it("counts every vulnerability for the lowest threshold, also without a known severity", () => {
+    const vulnerabilities = [
+      { severity: "UNKNOWN" },
+      { id: "GHSA-no-severity" },
+      { severity: "low" },
+      { severity: "critical", accepted: { reason: "Not reachable", expires: "2999-01-01" } },
+    ];
+
+    expect(countVulnerabilitiesAtOrAboveSeverity(vulnerabilities, "low")).toBe(3);
+    expect(countVulnerabilitiesAtOrAboveSeverity(vulnerabilities, "moderate")).toBe(0);
+  });
+
   it("counts vulnerabilities by normalized severity", () => {
     expect(
       countVulnerabilitiesBySeverity([

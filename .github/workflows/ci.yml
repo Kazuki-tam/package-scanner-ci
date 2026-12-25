@@ -30,3 +30,13 @@ jobs:
       - run: pnpm run check
 
       - run: pnpm run build
+
+      # The action runs the committed dist/, so it has to be what the source builds.
+      - name: Check that dist/ matches the source
+        run: |
+          if [ -n "$(git status --porcelain -- dist)" ]; then
+            git status --short -- dist
+            git diff -- dist
+            echo "::error::dist/ does not match the source. Run pnpm run build and commit the result."
+            exit 1
+          fi
