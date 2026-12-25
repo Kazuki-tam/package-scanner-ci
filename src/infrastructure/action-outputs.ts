@@ -57,6 +57,7 @@ export function writeGitHubOutputs(
     vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount,
     vulnerabilityAcceptedCount,
+    scanUrl,
   }: {
     analysisId: string;
     malwareCount: number;
@@ -64,6 +65,8 @@ export function writeGitHubOutputs(
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
     vulnerabilityAcceptedCount: number;
+    /** Only for a scan that was saved to a project. */
+    scanUrl?: string;
   },
   { appendFileSync = fs.appendFileSync }: { appendFileSync?: typeof fs.appendFileSync } = {},
 ): void {
@@ -81,6 +84,7 @@ export function writeGitHubOutputs(
     ]),
     ["vulnerability-unchecked-count", vulnerabilityUncheckedCount],
     ["vulnerability-accepted-count", vulnerabilityAcceptedCount],
+    ...(scanUrl ? [["scan-url", scanUrl] as [string, string]] : []),
   ];
 
   for (const [name, value] of entries) {
@@ -174,6 +178,7 @@ export function writeGitHubStepSummary(
     failOnMalware,
     failOnUnchecked,
     vulnerabilityThreshold,
+    scanUrl,
   }: {
     analysisId: string;
     malwareCount: number;
@@ -186,6 +191,7 @@ export function writeGitHubStepSummary(
     failOnMalware: boolean;
     failOnUnchecked: boolean;
     vulnerabilityThreshold: VulnerabilitySeverityThreshold;
+    scanUrl?: string;
   },
   { appendFileSync = fs.appendFileSync }: { appendFileSync?: typeof fs.appendFileSync } = {},
 ): void {
@@ -210,6 +216,7 @@ export function writeGitHubStepSummary(
     `| Vulnerabilities not checked | ${vulnerabilityUncheckedCount} |`,
     `| Vulnerabilities accepted | ${vulnerabilityAcceptedCount} |`,
     "",
+    ...(scanUrl ? [`[Open the saved scan](${scanUrl})`, ""] : []),
     ...(vulnerabilityUncheckedCount > 0
       ? [
           "> [!WARNING]",

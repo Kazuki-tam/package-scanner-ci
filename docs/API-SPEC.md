@@ -97,6 +97,7 @@ public interface.
 | `fail-on-unchecked-vulnerabilities` | string                                       | No       | `"false"` | If set to `"true"`, the step fails when vulnerabilities could not be checked for some packages. Otherwise it only warns.           |
 | `accepted-vulnerabilities`          | string                                       | No       | `""`      | Path to a JSON file, relative to `working-directory`, that lists accepted vulnerabilities. Accepted findings do not fail the step. |
 | `enable-metadata-check`             | string                                       | No       | `"false"` | If set to `"true"`, requests additional npm metadata checks. Requires `package.json`.                                              |
+| `save-to-project`                   | string                                       | No       | `"false"` | If set to `"true"`, saves the scan to a project of a PackageScanner team. A scan that cannot be saved only causes a warning.       |
 
 ## 6. Public Outputs
 
@@ -114,6 +115,7 @@ The Action publishes the following outputs:
 | `vulnerability-critical-count`  | string | Number of critical severity vulnerability findings                           |
 | `vulnerability-unchecked-count` | string | Number of packages whose vulnerabilities could not be checked                |
 | `vulnerability-accepted-count`  | string | Number of vulnerability findings accepted through `accepted-vulnerabilities` |
+| `scan-url`                      | string | Address of the saved scan. Empty unless `save-to-project` saved it           |
 
 Notes:
 
@@ -164,6 +166,18 @@ Request body shape:
 }
 ```
 
+With `save-to-project: "true"`, runs for `push`, `schedule`, and
+`workflow_dispatch` send the same body with `project` to another address, which
+scans and saves in one request:
+
+- `POST https://www.package-scanner.dev/api/ci/scans`
+- `Authorization: Bearer <token>`, with an OIDC token that the Action requests
+  from GitHub. Its audience is the address above
+
+The Action scans again without saving when it gets no token or that address
+answers with a non-success status. Without a project to save to, or for another
+event, it scans without saving from the start.
+
 Behavior:
 
 - `lockfileContent` is included when a supported lockfile is found or explicitly
@@ -176,6 +190,8 @@ Behavior:
 - `options.acceptedVulnerabilities` is the content of the
   `accepted-vulnerabilities` file. It is included only when the input is set and
   the list is not empty
+- `options.privateScopes` comes from the `.package-scanner.json` that
+  `save-to-project` uses, also when the scan is not saved
 
 Validation rules enforced by the Action before sending:
 
@@ -226,6 +242,9 @@ The Action may transmit:
 - the inferred or configured package manager
 - the metadata-check flag
 - the contents of the `accepted-vulnerabilities` file, including the reasons
+- with `save-to-project`: `project` and `privateScopes` from
+  `.package-scanner.json` and, for runs that can be saved, a short-lived token
+  from GitHub that names the repository, the branch, and the run
 
 The Action does not read arbitrary files outside the GitHub workspace.
 
@@ -250,6 +269,9 @@ The Action fails in the following situations:
   `fail-on-vulnerability-severity`
 - the `accepted-vulnerabilities` file is missing, cannot be read, or is not a
   valid JSON array, or the service rejects one of its entries
+- with `save-to-project`, `.package-scanner.json` is not a JSON object, has an
+  invalid `privateScopes`, or leads out of the workspace. Everything else that
+  prevents saving only causes a warning, or a notice for another branch
 - malware is detected and `fail-on-malware` is not set to `"false"`
 - vulnerabilities could not be checked for some packages and
   `fail-on-unchecked-vulnerabilities` is `"true"`
@@ -295,7 +317,8 @@ The Action expects a JSON response that can provide:
     "vulnerabilityCount": 0,
     "vulnerabilityUncheckedCount": 0
   },
-  "unusedAcceptances": []
+  "unusedAcceptances": [],
+  "save": { "status": "saved", "url": "string" }
 }
 ```
 
@@ -317,6 +340,8 @@ The Action uses these values as follows:
   field when there is nothing to report.
 - `details.issues` of a rejected request -> error message, only for issues about
   `options.acceptedVulnerabilities`
+- `save` -> `scan-url` when `status` is `saved`. When it is `refused`, its `code`
+  and `message` become a workflow warning. Only `/api/ci/scans` sends the field
 - `summary.total` -> console summary only, not a formal Action output
 
 Consumers of this Action should rely on the documented outputs, not on the full

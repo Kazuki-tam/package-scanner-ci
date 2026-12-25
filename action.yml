@@ -41,6 +41,10 @@ inputs:
     description: "Enable npm registry metadata checks (requires package.json in the request)."
     required: false
     default: "false"
+  save-to-project:
+    description: "Save the scan to a project of your PackageScanner team. Needs the permission id-token: write, a .package-scanner.json that names the project, and a repository that is linked on the page of the project. Only push, schedule and workflow_dispatch runs on the linked branch are saved. A scan that cannot be saved only causes a warning."
+    required: false
+    default: "false"
 
 outputs:
   analysis-id:
@@ -73,6 +77,9 @@ outputs:
   vulnerability-accepted-count:
     description: "Number of vulnerability findings accepted through accepted-vulnerabilities. They are also included in vulnerability-count and the severity counts."
     value: ${{ steps.run.outputs.vulnerability-accepted-count }}
+  scan-url:
+    description: "Address of the saved scan. Empty unless save-to-project saved it."
+    value: ${{ steps.run.outputs.scan-url }}
 
 runs:
   using: "composite"
@@ -90,3 +97,4 @@ runs:
         PACKAGE_SCANNER_FAIL_ON_UNCHECKED_VULNERABILITIES: ${{ inputs.fail-on-unchecked-vulnerabilities }}
         PACKAGE_SCANNER_ACCEPTED_VULNERABILITIES: ${{ inputs.accepted-vulnerabilities }}
         PACKAGE_SCANNER_ENABLE_METADATA_CHECK: ${{ inputs.enable-metadata-check }}
+        PACKAGE_SCANNER_SAVE_TO_PROJECT: ${{ inputs.save-to-project }}

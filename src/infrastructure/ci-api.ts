@@ -30,6 +30,7 @@ export interface CreateRequestBodyInput {
   packageJsonContent?: string;
   enableMetadataCheck?: boolean;
   acceptedVulnerabilities?: unknown[];
+  privateScopes?: string[];
 }
 
 function toRequestError(error: unknown, timeoutMs: number): Error | undefined {
@@ -54,6 +55,7 @@ export function createRequestBody({
   packageJsonContent,
   enableMetadataCheck = false,
   acceptedVulnerabilities = [],
+  privateScopes = [],
 }: CreateRequestBodyInput): Record<string, unknown> {
   if (!lockfileContent && !packageJsonContent) {
     throw new Error(
@@ -89,6 +91,7 @@ export function createRequestBody({
   const options: Record<string, unknown> = {
     ...(enableMetadataCheck ? { enableMetadataCheck: true } : {}),
     ...(acceptedVulnerabilities.length > 0 ? { acceptedVulnerabilities } : {}),
+    ...(privateScopes.length > 0 ? { privateScopes } : {}),
   };
 
   if (Object.keys(options).length > 0) {
@@ -109,6 +112,11 @@ export function getApiUrl(env: NodeJS.ProcessEnv): string {
   return `${DEFAULT_API_BASE_URL}/api/ci/analyze`;
 }
 
+/** Scans like the address above, and saves the result. It is also the audience of the token. */
+export function getSaveUrl(): string {
+  return `${DEFAULT_API_BASE_URL}/api/ci/scans`;
+}
+
 export interface AnalyzeResponse {
   ok: boolean;
   status: number;
@@ -121,11 +129,16 @@ export async function postAnalyzeRequest(
   url: string,
   body: unknown,
   timeoutMs = ANALYZE_REQUEST_TIMEOUT_MS,
+  token?: string,
 ): Promise<AnalyzeResponse> {
   try {
     const response = await fetchImpl(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });

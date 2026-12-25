@@ -20,7 +20,7 @@ function toSafeGitHubSummaryValue(value) {
         .replace(/'/g, "&#39;")
         .replace(/\|/g, "&#124;");
 }
-export function writeGitHubOutputs(outputPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, }, { appendFileSync = fs.appendFileSync } = {}) {
+export function writeGitHubOutputs(outputPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, scanUrl, }, { appendFileSync = fs.appendFileSync } = {}) {
     if (!outputPath) {
         return;
     }
@@ -34,6 +34,7 @@ export function writeGitHubOutputs(outputPath, { analysisId, malwareCount, vulne
         ]),
         ["vulnerability-unchecked-count", vulnerabilityUncheckedCount],
         ["vulnerability-accepted-count", vulnerabilityAcceptedCount],
+        ...(scanUrl ? [["scan-url", scanUrl]] : []),
     ];
     for (const [name, value] of entries) {
         appendFileSync(outputPath, `${name}=${toSafeGitHubOutputValue(name, value)}\n`);
@@ -73,7 +74,7 @@ function readNonNegativeInteger(value) {
     }
     return value;
 }
-export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, }, { appendFileSync = fs.appendFileSync } = {}) {
+export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }, { appendFileSync = fs.appendFileSync } = {}) {
     if (!summaryPath) {
         return;
     }
@@ -94,6 +95,7 @@ export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, 
         `| Vulnerabilities not checked | ${vulnerabilityUncheckedCount} |`,
         `| Vulnerabilities accepted | ${vulnerabilityAcceptedCount} |`,
         "",
+        ...(scanUrl ? [`[Open the saved scan](${scanUrl})`, ""] : []),
         ...(vulnerabilityUncheckedCount > 0
             ? [
                 "> [!WARNING]",

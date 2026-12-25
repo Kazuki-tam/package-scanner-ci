@@ -248,6 +248,72 @@ This requires `package.json` to be included in the scan request.
     enable-metadata-check: "true"
 ```
 
+### Save Scans to a Project
+
+With a team on PackageScanner, the scans of a branch can be kept in a project,
+where the team sees what changed since the scan before.
+
+1. On the page of the project, link the repository and the branch. You need to be
+   an owner or a member of the team.
+2. Commit the `.package-scanner.json` shown on that page:
+
+   ```json
+   {
+     "$schema": "https://www.package-scanner.dev/schemas/project.json",
+     "project": "team-id/project-id"
+   }
+   ```
+
+   The action uses the nearest file, from the directory of the lockfile up to the
+   root of the repository. In a monorepo, each package can have its own.
+
+3. Give the job the permission `id-token: write`, and set `save-to-project`:
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: scan
+        uses: Kazuki-tam/package-scanner-ci@v1
+        with:
+          save-to-project: "true"
+```
+
+Good to know:
+
+- Only `push`, `schedule`, and `workflow_dispatch` runs on the linked branch are
+  saved. Runs for other events, such as `pull_request`, are only checked, because
+  they can hold changes that are not on the branch.
+- `id-token: write` lets the job ask GitHub for a signed token that tells which
+  repository and branch it runs for. It gives no write access to the repository.
+- The first saved scan ties the project to the ID of the repository. It can then
+  be renamed, but a new repository with the same name is refused. Remove the link
+  and add it again if you made the repository anew or gave it to another owner.
+- `scan-url` is the address of the saved scan. The job summary links to it.
+- A scan that cannot be saved only causes a warning, and the result of the scan
+  decides whether the step passes.
+- `privateScopes` in the file lists scopes such as `@acme`, whose package names
+  the service sends to no one else. These packages count as not checked, so do
+  not combine them with `fail-on-unchecked-vulnerabilities`. The step fails when
+  the file is not valid JSON or a scope is not valid, because these names would
+  otherwise be sent. On pull requests, the file comes from the pull request, so
+  review changes to it.
+
 ## Using the Outputs
 
 The Action exposes the following outputs:
@@ -262,6 +328,7 @@ The Action exposes the following outputs:
 - `vulnerability-critical-count`
 - `vulnerability-unchecked-count`
 - `vulnerability-accepted-count`
+- `scan-url` (only when `save-to-project` saved the scan)
 
 You can use them in later steps for reporting or workflow decisions.
 
@@ -368,6 +435,9 @@ When it runs, it may send:
 - the inferred or configured package manager
 - the metadata-check flag
 - the contents of the `accepted-vulnerabilities` file, including the reasons
+- with `save-to-project`: `project` and `privateScopes` from
+  `.package-scanner.json` and, for runs that can be saved, a short-lived token
+  from GitHub that names the repository, the branch, and the run
 
 Paths must stay within the checked-out GitHub workspace. Absolute paths and
 path traversal outside the workspace are rejected.

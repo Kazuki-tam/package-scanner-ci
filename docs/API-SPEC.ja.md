@@ -84,23 +84,25 @@
 | `fail-on-unchecked-vulnerabilities` | string                                       | No       | `"false"` | `"true"` を指定すると、脆弱性を確認できなかったパッケージがあるときに step が失敗します。それ以外は警告だけを出します。            |
 | `accepted-vulnerabilities`          | string                                       | No       | `""`      | 受け入れた脆弱性の一覧を書いた JSON ファイルの、`working-directory` からの相対パスです。受け入れた脆弱性では step が失敗しません。 |
 | `enable-metadata-check`             | string                                       | No       | `"false"` | `"true"` を指定すると追加の npm metadata check を要求します。`package.json` が必要です。                                           |
+| `save-to-project`                   | string                                       | No       | `"false"` | `"true"` を指定すると、PackageScanner のチームのプロジェクトに結果を保存します。保存できない場合は警告だけを出します。             |
 
 ## 6. 公開 Outputs
 
 この Action は次の outputs を公開します。
 
-| Name                            | Type   | Description                                       |
-| ------------------------------- | ------ | ------------------------------------------------- |
-| `analysis-id`                   | string | サービスが返した analysis ID                      |
-| `malware-count`                 | string | マルウェア検出件数                                |
-| `vulnerability-count`           | string | 脆弱性検出件数                                    |
-| `vulnerability-unknown-count`   | string | 重大度不明の脆弱性件数                            |
-| `vulnerability-low-count`       | string | `low` 重大度の脆弱性件数                          |
-| `vulnerability-moderate-count`  | string | `moderate` 重大度の脆弱性件数                     |
-| `vulnerability-high-count`      | string | `high` 重大度の脆弱性件数                         |
-| `vulnerability-critical-count`  | string | `critical` 重大度の脆弱性件数                     |
-| `vulnerability-unchecked-count` | string | 脆弱性を確認できなかったパッケージ数              |
-| `vulnerability-accepted-count`  | string | `accepted-vulnerabilities` で受け入れた脆弱性件数 |
+| Name                            | Type   | Description                                                      |
+| ------------------------------- | ------ | ---------------------------------------------------------------- |
+| `analysis-id`                   | string | サービスが返した analysis ID                                     |
+| `malware-count`                 | string | マルウェア検出件数                                               |
+| `vulnerability-count`           | string | 脆弱性検出件数                                                   |
+| `vulnerability-unknown-count`   | string | 重大度不明の脆弱性件数                                           |
+| `vulnerability-low-count`       | string | `low` 重大度の脆弱性件数                                         |
+| `vulnerability-moderate-count`  | string | `moderate` 重大度の脆弱性件数                                    |
+| `vulnerability-high-count`      | string | `high` 重大度の脆弱性件数                                        |
+| `vulnerability-critical-count`  | string | `critical` 重大度の脆弱性件数                                    |
+| `vulnerability-unchecked-count` | string | 脆弱性を確認できなかったパッケージ数                             |
+| `vulnerability-accepted-count`  | string | `accepted-vulnerabilities` で受け入れた脆弱性件数                |
+| `scan-url`                      | string | 保存したスキャンの URL。`save-to-project` で保存したとき以外は空 |
 
 補足:
 
@@ -145,6 +147,13 @@ Accept: application/json
 }
 ```
 
+`save-to-project: "true"` を指定した場合、`push`、`schedule`、`workflow_dispatch` の実行では、同じ本文に `project` を加えて別の宛先に送ります。検査と保存を1回のリクエストで行います。
+
+- `POST https://www.package-scanner.dev/api/ci/scans`
+- `Authorization: Bearer <token>`。Action が GitHub から受け取る OIDC トークンで、audience は上の宛先です
+
+トークンを受け取れなかったときと、この宛先が成功以外のステータスを返したときは、保存せずにスキャンし直します。保存先のプロジェクトがわからない場合と、そのほかのイベントでは、最初から保存せずにスキャンします。
+
 挙動:
 
 - `lockfileContent` は、対応ロックファイルが見つかった場合または明示指定された場合に含まれます
@@ -152,6 +161,7 @@ Accept: application/json
 - `packageJsonContent` は、`package.json` が見つかった場合または明示指定された場合に含まれます
 - `options.enableMetadataCheck` は `enable-metadata-check: "true"` のときだけ含まれます
 - `options.acceptedVulnerabilities` は `accepted-vulnerabilities` のファイルの内容です。input が指定され、一覧が空でないときだけ含まれます
+- `options.privateScopes` は `save-to-project` が使う `.package-scanner.json` の値です。保存しない場合にも含まれます
 
 送信前に Action が強制する検証ルール:
 
@@ -189,6 +199,7 @@ Accept: application/json
 - 推定または設定された package manager
 - metadata-check フラグ
 - `accepted-vulnerabilities` で指定したファイルの内容（理由を含む）
+- `save-to-project` を使う場合は、`.package-scanner.json` の `project` と `privateScopes`。保存の対象になる実行では、リポジトリ、ブランチ、実行を示す、GitHub が発行した短時間有効なトークンも送ります
 
 この Action は GitHub workspace 外の任意ファイルを読み取りません。
 
@@ -208,6 +219,7 @@ Accept: application/json
 - 解析リクエストが 120 秒のタイムアウトを超えた、またはレスポンスを受け取る前に失敗した
 - `fail-on-vulnerability-severity` 以上で、受け入れていない脆弱性が返された
 - `accepted-vulnerabilities` のファイルがない、読み取れない、正しい JSON 配列ではない、またはサービスに項目を拒否された
+- `save-to-project` を使う場合に、`.package-scanner.json` が JSON オブジェクトでない、`privateScopes` が正しくない、または workspace の外を指している。保存を妨げるそのほかの問題では警告だけを出します（別のブランチでは notice）
 - マルウェアが検出され、かつ `fail-on-malware` が `"false"` ではない
 - 脆弱性を確認できなかったパッケージがあり、かつ `fail-on-unchecked-vulnerabilities` が `"true"` である
 
@@ -251,7 +263,8 @@ Action は、次の値を提供しうる JSON レスポンスを想定してい�
     "vulnerabilityCount": 0,
     "vulnerabilityUncheckedCount": 0
   },
-  "unusedAcceptances": []
+  "unusedAcceptances": [],
+  "save": { "status": "saved", "url": "string" }
 }
 ```
 
@@ -266,6 +279,7 @@ Action における利用方法:
 - `accepted` オブジェクトを持つ `vulnerabilities` の件数 -> `vulnerability-accepted-count`
 - `unusedAcceptances` -> workflow の警告と job summary。報告するものがない場合、サービスはこのフィールドを省略します
 - 拒否されたリクエストの `details.issues` -> エラーメッセージ。`options.acceptedVulnerabilities` に関するものだけを使います
+- `save` -> `status` が `saved` のとき `scan-url`。`refused` のときは `code` と `message` をもとにワークフローの警告を出します。`/api/ci/scans` だけが返すフィールドです
 - `summary.total` -> コンソール要約のみに利用し、正式な Action output には含めない
 
 この Action の利用者は、バックエンドレスポンス全体ではなく、文書化された outputs に依存してください。

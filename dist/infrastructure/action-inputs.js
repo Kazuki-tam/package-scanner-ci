@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { detectLockfile, inferManagerFromFilename, normalizePackageManager, } from "../domain/lockfile.js";
+import { parseProjectFile, PROJECT_FILE } from "../domain/project-file.js";
 function defaultRealpathSync(filePath) {
     return typeof fs.realpathSync.native === "function"
         ? fs.realpathSync.native(filePath)
@@ -117,6 +118,33 @@ export function resolveAcceptedVulnerabilitiesInput(dir, env, { existsSync = fs.
         throw new Error(`PackageScanner: accepted-vulnerabilities file must contain a JSON array: ${absolutePath}`);
     }
     return parsed;
+}
+/**
+ * Reads the nearest project file, from the directory of the lockfile up to the workspace. Returns
+ * undefined when there is none.
+ */
+export function resolveProjectFile(dir, workspace, env, { existsSync = fs.existsSync, readFileSync = fs.readFileSync, realpathSync = defaultRealpathSync, pathModule = path, } = {}) {
+    // The working directory is a real path, so the workspace has to be one to compare them.
+    const root = tryRealpathSync(workspace, realpathSync) || workspace;
+    const lockfileInput = getTrimmedEnv(env, "PACKAGE_SCANNER_LOCKFILE");
+    let current = pathModule.dirname(pathModule.resolve(dir, lockfileInput || PROJECT_FILE));
+    while (isPathInside(root, current, pathModule)) {
+        const relativePath = pathModule.join(pathModule.relative(root, current), PROJECT_FILE);
+        const filePath = resolveWorkspaceScopedPath(root, relativePath, PROJECT_FILE, {
+            existsSync,
+            realpathSync,
+            pathModule,
+        });
+        const content = readFileIfExists(filePath, { existsSync, readFileSync });
+        if (content !== undefined) {
+            return parseProjectFile(content);
+        }
+        if (current === pathModule.dirname(current)) {
+            break;
+        }
+        current = pathModule.dirname(current);
+    }
+    return undefined;
 }
 function toErrorDetail(error) {
     return error instanceof Error ? error.message : String(error);

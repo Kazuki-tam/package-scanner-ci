@@ -4,13 +4,15 @@ import { type VulnerabilitySeverityCounts, type VulnerabilitySeverityThreshold }
 export type { UnusedAcceptance } from "../domain/accepted-vulnerability.js";
 export { countVulnerabilitiesAtOrAboveSeverity, countVulnerabilitiesBySeverity, getVulnerabilitySeverity, normalizeVulnerabilitySeverityThreshold, VULNERABILITY_SEVERITY_ORDER, } from "../domain/vulnerability.js";
 export type { VulnerabilitySeverity, VulnerabilitySeverityCounts, VulnerabilitySeverityThreshold, } from "../domain/vulnerability.js";
-export declare function writeGitHubOutputs(outputPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, }: {
+export declare function writeGitHubOutputs(outputPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, scanUrl, }: {
     analysisId: string;
     malwareCount: number;
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
     vulnerabilityAcceptedCount: number;
+    /** Only for a scan that was saved to a project. */
+    scanUrl?: string;
 }, { appendFileSync }?: {
     appendFileSync?: typeof fs.appendFileSync;
 }): void;
@@ -41,7 +43,7 @@ export interface ParsedCiAnalyzeResult {
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
 }
-export declare function writeGitHubStepSummary(summaryPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, }: {
+export declare function writeGitHubStepSummary(summaryPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }: {
     analysisId: string;
     malwareCount: number;
     vulnerabilityCount: number;
@@ -53,6 +55,7 @@ export declare function writeGitHubStepSummary(summaryPath: string | undefined, 
     failOnMalware: boolean;
     failOnUnchecked: boolean;
     vulnerabilityThreshold: VulnerabilitySeverityThreshold;
+    scanUrl?: string;
 }, { appendFileSync }?: {
     appendFileSync?: typeof fs.appendFileSync;
 }): void;

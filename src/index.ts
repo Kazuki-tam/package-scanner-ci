@@ -22,6 +22,7 @@ export {
   resolveAcceptedVulnerabilitiesInput,
   resolveLockfileInput,
   resolvePackageJsonInput,
+  resolveProjectFile,
   resolveWorkingDirectory,
 } from "./infrastructure/action-inputs.js";
 

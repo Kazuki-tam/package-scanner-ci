@@ -7,6 +7,16 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+### Added
+
+- `save-to-project` input: saves the scan to a project of your PackageScanner
+  team. It needs the permission `id-token: write`, a `.package-scanner.json`, and
+  a repository that is linked with the project. No secret is needed. Only `push`,
+  `schedule`, and `workflow_dispatch` runs on the linked branch are saved, and a
+  scan that cannot be saved only causes a warning. Without the input, the action
+  works as before
+- `scan-url` output and a link in the job summary for the saved scan
+
 ### Changed
 
 - document that the action does not report or fail on an outdated Node.js version
