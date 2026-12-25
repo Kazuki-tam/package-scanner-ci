@@ -1,6 +1,6 @@
 import { PROJECT_FILE } from "../domain/project-file.js";
-import { parseCiAnalyzeSuccessResponse } from "../infrastructure/action-outputs.js";
 import { parseSaveOutcome, type SaveOutcome } from "../domain/save-outcome.js";
+import { parseCiAnalyzeSuccessResponse } from "../infrastructure/action-outputs.js";
 import {
   type AnalyzeResponse,
   DEFAULT_API_BASE_URL,

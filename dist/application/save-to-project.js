@@ -1,6 +1,6 @@
 import { PROJECT_FILE } from "../domain/project-file.js";
-import { parseCiAnalyzeSuccessResponse } from "../infrastructure/action-outputs.js";
 import { parseSaveOutcome } from "../domain/save-outcome.js";
+import { parseCiAnalyzeSuccessResponse } from "../infrastructure/action-outputs.js";
 import { DEFAULT_API_BASE_URL, getSaveUrl, parseJsonResponseText, postAnalyzeRequest, } from "../infrastructure/ci-api.js";
 import { toSafeLogText, toSafeWorkflowCommandText } from "../infrastructure/safe-text.js";
 import { requestWorkflowToken } from "../infrastructure/workflow-token.js";
