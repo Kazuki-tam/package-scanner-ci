@@ -148,6 +148,15 @@ You can tune vulnerability-based failures with `fail-on-vulnerability-severity`:
 - `high`: fail on `high` or `critical`
 - `critical`: fail only on `critical`
 
+### Node.js And The Package Manager
+
+This action reports on npm packages only. The PackageScanner service also
+checks the versions of Node.js and the package manager (npm, pnpm, Yarn 1, Bun)
+that `package.json` declares, but this action does not report the result, and an
+outdated version does not fail the step. To see it, add your files on
+[the upload page](https://www.package-scanner.dev/upload) or scan them through
+[MCP](https://www.package-scanner.dev/guide/mcp).
+
 ### Packages That Could Not Be Checked
 
 If the vulnerability database does not respond, PackageScanner cannot tell

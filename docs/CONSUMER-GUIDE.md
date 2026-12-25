@@ -208,7 +208,7 @@ What changes:
 - accepted findings do not fail the step
 - they stay in `vulnerability-count` and the severity counts, and
   `vulnerability-accepted-count` tells how many there are
-- malware and issues in Node.js itself cannot be accepted
+- malware and issues in Node.js or the package manager itself cannot be accepted
 
 The Action warns in the workflow run and the job summary about entries that had
 no effect:

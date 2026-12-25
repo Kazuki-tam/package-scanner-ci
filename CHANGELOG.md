@@ -7,6 +7,16 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+### Changed
+
+- document that the action does not report or fail on an outdated Node.js version
+  or package manager, which the service checks as well
+
+### Security
+
+- develop with pnpm `10.34.5`. The former version, `9.15.9`, has known
+  vulnerabilities. The published action does not use pnpm
+
 ## [1.2.1] - 2026-12-24
 
 ### Changed

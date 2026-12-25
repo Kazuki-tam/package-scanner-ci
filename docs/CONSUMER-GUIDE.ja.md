@@ -192,7 +192,7 @@ monorepo やサブフォルダ配置のアプリで最もよくある設定で�
 
 - 受け入れた脆弱性では step が失敗しません
 - 受け入れた脆弱性も `vulnerability-count` と重大度別の件数に含まれ、受け入れた件数は `vulnerability-accepted-count` に出力されます
-- マルウェアと Node.js 本体の問題は受け入れられません
+- マルウェアと、Node.js やパッケージマネージャー自体の問題は受け入れられません
 
 効果がなかった項目があると、Action は workflow の実行結果と job summary に警告を出します。
 
