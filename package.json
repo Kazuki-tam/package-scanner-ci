@@ -1,6 +1,6 @@
 {
   "name": "@packagescanner/github-action",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": false,
   "description": "Reusable GitHub Action for sending lockfiles and package manifests to the PackageScanner CI API.",
   "keywords": [
