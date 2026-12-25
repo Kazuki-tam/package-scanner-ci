@@ -175,7 +175,7 @@ scans and saves in one request:
   from GitHub. Its audience is the address above
 
 The Action scans again without saving when it gets no token, or when that
-address answers with a non-success status, not in time or not at all. Without a project to save to, or for another
+address answers with a non-success status, not in time, not at all, or without a result. Without a project to save to, or for another
 event, it scans without saving from the start.
 
 Behavior:

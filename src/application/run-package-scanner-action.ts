@@ -126,7 +126,8 @@ export async function runPackageScannerAction({
     env.GITHUB_STEP_SUMMARY,
     {
       ...report,
-      vulnerabilityPrivateCount: parsed.vulnerabilityPrivateCount,
+      vulnerabilityUnansweredCount: parsed.vulnerabilityUnansweredCount,
+      privatePackageCount: parsed.privatePackageNames.length,
       unusedAcceptances: parsed.unusedAcceptances,
       totalPackages: parsed.totalPackages,
       failOnMalware,
@@ -137,14 +138,11 @@ export async function runPackageScannerAction({
   );
 
   // Written before any failure below, so they are not lost when the step fails for another reason.
-  const unansweredCount = parsed.vulnerabilityUncheckedCount - parsed.vulnerabilityPrivateCount;
-  if (unansweredCount > 0) {
-    writeStdout(formatUncheckedWarning(unansweredCount, parsed.totalPackages));
+  if (parsed.vulnerabilityUnansweredCount > 0) {
+    writeStdout(formatUncheckedWarning(parsed.vulnerabilityUnansweredCount, parsed.totalPackages));
   }
-  if (parsed.vulnerabilityPrivateCount > 0) {
-    writeStdout(
-      formatPrivateWarning(parsed.vulnerabilityPrivateCount, projectFile?.privateScopes ?? []),
-    );
+  if (parsed.privatePackageNames.length > 0) {
+    writeStdout(formatPrivateWarning(parsed.privatePackageNames, projectFile?.privateScopes ?? []));
   }
   if (parsed.unusedAcceptances.length > 0) {
     writeStdout(formatUnusedAcceptancesWarning(parsed.unusedAcceptances));

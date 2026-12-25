@@ -1,9 +1,11 @@
 import { PROJECT_FILE } from "../domain/project-file.js";
+import { parseCiAnalyzeSuccessResponse } from "../infrastructure/action-outputs.js";
 import { parseSaveOutcome, type SaveOutcome } from "../domain/save-outcome.js";
 import {
   type AnalyzeResponse,
   DEFAULT_API_BASE_URL,
   getSaveUrl,
+  parseJsonResponseText,
   postAnalyzeRequest,
 } from "../infrastructure/ci-api.js";
 import { toSafeLogText, toSafeWorkflowCommandText } from "../infrastructure/safe-text.js";
@@ -24,8 +26,9 @@ export interface SaveScanOptions {
   writeStdout: (message: string) => void;
 }
 
-function formatNotSavedWarning(reason: string): string {
-  return `::warning title=PackageScanner::The scan was not saved to the project. ${toSafeWorkflowCommandText(reason)}`;
+/** The service can still save a scan after its answer got lost, and then nobody knows. */
+function formatNotSavedWarning(reason: string, { isCertain = true } = {}): string {
+  return `::warning title=PackageScanner::The scan ${isCertain ? "was not" : "may not have been"} saved to the project. ${toSafeWorkflowCommandText(reason)}`;
 }
 
 /**
@@ -81,6 +84,8 @@ export async function scanAndSave({
       token,
     );
     if (response.ok) {
+      // Throws when it holds no result, so that the scan is made without saving.
+      parseCiAnalyzeSuccessResponse(parseJsonResponseText(response.text));
       return response;
     }
     reason = `The service answered with status ${response.status}.`;
@@ -88,7 +93,7 @@ export async function scanAndSave({
     reason = (error as Error).message;
   }
 
-  writeStdout(formatNotSavedWarning(reason));
+  writeStdout(formatNotSavedWarning(reason, { isCertain: false }));
   return undefined;
 }
 
@@ -111,7 +116,9 @@ export function reportSaveOutcome(
   }
 
   writeStdout(
-    formatNotSavedWarning(outcome?.message ?? "The service did not tell whether it was saved."),
+    formatNotSavedWarning(outcome?.message ?? "The service did not tell whether it was saved.", {
+      isCertain: outcome !== undefined && outcome.code !== "SAVE_UNAVAILABLE",
+    }),
   );
   return undefined;
 }

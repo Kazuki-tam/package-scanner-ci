@@ -1,14 +1,16 @@
 import { PROJECT_FILE } from "../domain/project-file.js";
+import { parseCiAnalyzeSuccessResponse } from "../infrastructure/action-outputs.js";
 import { parseSaveOutcome } from "../domain/save-outcome.js";
-import { DEFAULT_API_BASE_URL, getSaveUrl, postAnalyzeRequest, } from "../infrastructure/ci-api.js";
+import { DEFAULT_API_BASE_URL, getSaveUrl, parseJsonResponseText, postAnalyzeRequest, } from "../infrastructure/ci-api.js";
 import { toSafeLogText, toSafeWorkflowCommandText } from "../infrastructure/safe-text.js";
 import { requestWorkflowToken } from "../infrastructure/workflow-token.js";
 /** Runs for other events can hold changes that are not on the branch. The service refuses them. */
 const SAVED_EVENTS = new Set(["push", "schedule", "workflow_dispatch"]);
 /** Usual for a workflow that runs on every branch or is run again, so not worth a warning. */
 const EXPECTED_REFUSALS = new Set(["BRANCH_NOT_LINKED", "NEWER_RUN_SAVED"]);
-function formatNotSavedWarning(reason) {
-    return `::warning title=PackageScanner::The scan was not saved to the project. ${toSafeWorkflowCommandText(reason)}`;
+/** The service can still save a scan after its answer got lost, and then nobody knows. */
+function formatNotSavedWarning(reason, { isCertain = true } = {}) {
+    return `::warning title=PackageScanner::The scan ${isCertain ? "was not" : "may not have been"} saved to the project. ${toSafeWorkflowCommandText(reason)}`;
 }
 /**
  * Scans and saves in one request. Returns undefined when there is no result to use, and the scan
@@ -39,6 +41,8 @@ export async function scanAndSave({ env, fetchImpl, body, project, timeoutMs, wr
     try {
         const response = await postAnalyzeRequest(fetchImpl, url, { ...body, project }, timeoutMs, token);
         if (response.ok) {
+            // Throws when it holds no result, so that the scan is made without saving.
+            parseCiAnalyzeSuccessResponse(parseJsonResponseText(response.text));
             return response;
         }
         reason = `The service answered with status ${response.status}.`;
@@ -46,7 +50,7 @@ export async function scanAndSave({ env, fetchImpl, body, project, timeoutMs, wr
     catch (error) {
         reason = error.message;
     }
-    writeStdout(formatNotSavedWarning(reason));
+    writeStdout(formatNotSavedWarning(reason, { isCertain: false }));
     return undefined;
 }
 /** Tells what became of the scan, and returns the address of a saved one. */
@@ -60,7 +64,9 @@ export function reportSaveOutcome(response, writeStdout) {
         writeStdout(`::notice title=PackageScanner::The scan was not saved. ${toSafeWorkflowCommandText(outcome.message)}`);
         return undefined;
     }
-    writeStdout(formatNotSavedWarning(outcome?.message ?? "The service did not tell whether it was saved."));
+    writeStdout(formatNotSavedWarning(outcome?.message ?? "The service did not tell whether it was saved.", {
+        isCertain: outcome !== undefined && outcome.code !== "SAVE_UNAVAILABLE",
+    }));
     return undefined;
 }
 //# sourceMappingURL=save-to-project.js.map

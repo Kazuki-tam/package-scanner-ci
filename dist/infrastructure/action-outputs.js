@@ -74,11 +74,10 @@ function readNonNegativeInteger(value) {
     }
     return value;
 }
-export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityPrivateCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }, { appendFileSync = fs.appendFileSync } = {}) {
+export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityUnansweredCount, privatePackageCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }, { appendFileSync = fs.appendFileSync } = {}) {
     if (!summaryPath) {
         return;
     }
-    const unansweredCount = vulnerabilityUncheckedCount - vulnerabilityPrivateCount;
     const lines = [
         "## PackageScanner summary",
         "",
@@ -97,17 +96,17 @@ export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, 
         `| Vulnerabilities accepted | ${vulnerabilityAcceptedCount} |`,
         "",
         ...(scanUrl ? [`[Open the saved scan](${scanUrl})`, ""] : []),
-        ...(vulnerabilityPrivateCount > 0
+        ...(privatePackageCount > 0
             ? [
                 "> [!WARNING]",
-                `> ${vulnerabilityPrivateCount} packages count as private. They were only compared with the malware list.`,
+                `> ${privatePackageCount} packages count as private. They were only compared with the malware list.`,
                 "",
             ]
             : []),
-        ...(unansweredCount > 0
+        ...(vulnerabilityUnansweredCount > 0
             ? [
                 "> [!WARNING]",
-                `> The vulnerability database did not respond for ${unansweredCount} packages. Re-run the scan before treating them as clean.`,
+                `> The vulnerability database did not respond for ${vulnerabilityUnansweredCount} packages. Re-run the scan before treating them as clean.`,
                 "",
             ]
             : []),
@@ -137,6 +136,7 @@ export function parseCiAnalyzeSuccessResponse(result) {
     const vulnerabilitySeverityCounts = countVulnerabilitiesBySeverity(vulnerabilities);
     const vulnerabilityCount = readNonNegativeInteger(summary?.vulnerabilityCount) ?? vulnerabilities.length;
     const vulnerabilityUncheckedCount = readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0;
+    const privatePackageNames = readPrivatePackageNames(record.packages);
     const analysisId = typeof record.analysisId === "string" ? record.analysisId : "";
     return {
         analysisId,
@@ -146,18 +146,21 @@ export function parseCiAnalyzeSuccessResponse(result) {
         vulnerabilityCount,
         vulnerabilitySeverityCounts,
         vulnerabilityUncheckedCount,
-        vulnerabilityPrivateCount: Math.min(countPrivatePackages(record.packages), vulnerabilityUncheckedCount),
+        vulnerabilityUnansweredCount: Math.max(vulnerabilityUncheckedCount - privatePackageNames.length, 0),
+        privatePackageNames,
         vulnerabilityAcceptedCount: countAcceptedVulnerabilities(vulnerabilities),
         unusedAcceptances: readArray(record.unusedAcceptances, "unusedAcceptances").map(toUnusedAcceptance),
         totalPackages: readNonNegativeInteger(summary?.total) ?? null,
     };
 }
 /** Only for an explanation, so a list of another shape is no reason to fail. */
-function countPrivatePackages(packages) {
-    return Array.isArray(packages)
-        ? packages.filter((entry) => entry?.isPrivate === true)
-            .length
-        : 0;
+function readPrivatePackageNames(packages) {
+    const entries = Array.isArray(packages)
+        ? packages
+        : [];
+    return entries
+        .filter((entry) => entry?.isPrivate === true)
+        .map((entry) => String(entry?.name ?? ""));
 }
 function asOptionalRecord(value) {
     if (value == null) {

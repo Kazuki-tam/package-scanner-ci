@@ -117,8 +117,10 @@ export interface ParsedCiAnalyzeResult {
   vulnerabilityCount: number;
   vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
   vulnerabilityUncheckedCount: number;
-  /** The part of the unchecked packages that count as private, so that nobody was asked. */
-  vulnerabilityPrivateCount: number;
+  /** The part of the unchecked packages that the vulnerability database gave no answer for. */
+  vulnerabilityUnansweredCount: number;
+  /** The names of the others, which count as private, so that nobody was asked. */
+  privatePackageNames: string[];
   /** Accepted findings. They are also part of `vulnerabilityCount` and the severity counts. */
   vulnerabilityAcceptedCount: number;
   unusedAcceptances: UnusedAcceptance[];
@@ -176,7 +178,8 @@ export function writeGitHubStepSummary(
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount,
-    vulnerabilityPrivateCount,
+    vulnerabilityUnansweredCount,
+    privatePackageCount,
     vulnerabilityAcceptedCount,
     unusedAcceptances,
     totalPackages,
@@ -190,7 +193,8 @@ export function writeGitHubStepSummary(
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
-    vulnerabilityPrivateCount: number;
+    vulnerabilityUnansweredCount: number;
+    privatePackageCount: number;
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
@@ -205,7 +209,6 @@ export function writeGitHubStepSummary(
     return;
   }
 
-  const unansweredCount = vulnerabilityUncheckedCount - vulnerabilityPrivateCount;
   const lines = [
     "## PackageScanner summary",
     "",
@@ -224,17 +227,17 @@ export function writeGitHubStepSummary(
     `| Vulnerabilities accepted | ${vulnerabilityAcceptedCount} |`,
     "",
     ...(scanUrl ? [`[Open the saved scan](${scanUrl})`, ""] : []),
-    ...(vulnerabilityPrivateCount > 0
+    ...(privatePackageCount > 0
       ? [
           "> [!WARNING]",
-          `> ${vulnerabilityPrivateCount} packages count as private. They were only compared with the malware list.`,
+          `> ${privatePackageCount} packages count as private. They were only compared with the malware list.`,
           "",
         ]
       : []),
-    ...(unansweredCount > 0
+    ...(vulnerabilityUnansweredCount > 0
       ? [
           "> [!WARNING]",
-          `> The vulnerability database did not respond for ${unansweredCount} packages. Re-run the scan before treating them as clean.`,
+          `> The vulnerability database did not respond for ${vulnerabilityUnansweredCount} packages. Re-run the scan before treating them as clean.`,
           "",
         ]
       : []),
@@ -270,6 +273,7 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
     readNonNegativeInteger(summary?.vulnerabilityCount) ?? vulnerabilities.length;
   const vulnerabilityUncheckedCount =
     readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0;
+  const privatePackageNames = readPrivatePackageNames(record.packages);
   const analysisId = typeof record.analysisId === "string" ? record.analysisId : "";
 
   return {
@@ -280,10 +284,11 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount,
-    vulnerabilityPrivateCount: Math.min(
-      countPrivatePackages(record.packages),
-      vulnerabilityUncheckedCount,
+    vulnerabilityUnansweredCount: Math.max(
+      vulnerabilityUncheckedCount - privatePackageNames.length,
+      0,
     ),
+    privatePackageNames,
     vulnerabilityAcceptedCount: countAcceptedVulnerabilities(vulnerabilities),
     unusedAcceptances: readArray(record.unusedAcceptances, "unusedAcceptances").map(
       toUnusedAcceptance,
@@ -293,11 +298,14 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
 }
 
 /** Only for an explanation, so a list of another shape is no reason to fail. */
-function countPrivatePackages(packages: unknown): number {
-  return Array.isArray(packages)
-    ? packages.filter((entry) => (entry as { isPrivate?: unknown } | null)?.isPrivate === true)
-        .length
-    : 0;
+function readPrivatePackageNames(packages: unknown): string[] {
+  const entries: Array<{ name?: unknown; isPrivate?: unknown } | null> = Array.isArray(packages)
+    ? packages
+    : [];
+
+  return entries
+    .filter((entry) => entry?.isPrivate === true)
+    .map((entry) => String(entry?.name ?? ""));
 }
 
 function asOptionalRecord(value: unknown): Record<string, unknown> | undefined {

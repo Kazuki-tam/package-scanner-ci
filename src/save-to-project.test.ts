@@ -217,6 +217,17 @@ describe("a scan that cannot be saved", () => {
     expectCheckedOnly();
   });
 
+  it.each([
+    ["a page", () => new Response("<html></html>")],
+    ["no list of malware", () => Response.json({ analysisId: "x" })],
+  ])("is checked on its own after an answer with %s", async (_name, answer) => {
+    answers.save = answer;
+    await run();
+
+    expect(warnings()).toEqual([expect.stringContaining("may not have been saved")]);
+    expectCheckedOnly();
+  });
+
   it.each(["BRANCH_NOT_LINKED", "NEWER_RUN_SAVED"])("is only a notice for %s", async (code) => {
     const save = { status: "refused", code, message: "As usual." };
     answers.save = () => Response.json({ ...RESULT, save });
@@ -244,17 +255,21 @@ describe("a scan that cannot be saved", () => {
 });
 
 describe("private packages", () => {
-  const packages = [{ isPrivate: true }, { isPrivate: true }, {}, null];
+  const packages = [
+    { name: "@Evil/pkg", isPrivate: true },
+    { name: "inner", isPrivate: true },
+    { name: "react" },
+    null,
+  ];
 
   it("are named as the reason, so that a pull request cannot hide a package quietly", async () => {
-    write(".package-scanner.json", { project: "acme/web", privateScopes: ["@acme", "@evil"] });
+    const decoys = Array.from({ length: 49 }, (_, index) => `@decoy${index}`);
+    write(".package-scanner.json", { project: "acme/web", privateScopes: [...decoys, "@evil"] });
     answers.analyze = () =>
       Response.json({ ...RESULT, packages, summary: { vulnerabilityUncheckedCount: 2 } });
     await run({ GITHUB_EVENT_NAME: "pull_request" });
 
-    expect(warnings()).toEqual([
-      expect.stringMatching(/for 2 packages .*private: @acme, @evil\.$/),
-    ]);
+    expect(warnings()).toEqual([expect.stringMatching(/for 2 packages .*private: @evil\.$/)]);
     expect(read("summary")).toContain("2 packages count as private");
     expect(read("summary")).not.toContain("did not respond");
     expect(read("output")).toContain("vulnerability-unchecked-count=2\n");

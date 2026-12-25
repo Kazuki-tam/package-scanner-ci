@@ -40,20 +40,23 @@ export interface ParsedCiAnalyzeResult {
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
-    /** The part of the unchecked packages that count as private, so that nobody was asked. */
-    vulnerabilityPrivateCount: number;
+    /** The part of the unchecked packages that the vulnerability database gave no answer for. */
+    vulnerabilityUnansweredCount: number;
+    /** The names of the others, which count as private, so that nobody was asked. */
+    privatePackageNames: string[];
     /** Accepted findings. They are also part of `vulnerabilityCount` and the severity counts. */
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
 }
-export declare function writeGitHubStepSummary(summaryPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityPrivateCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }: {
+export declare function writeGitHubStepSummary(summaryPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityUnansweredCount, privatePackageCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }: {
     analysisId: string;
     malwareCount: number;
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
-    vulnerabilityPrivateCount: number;
+    vulnerabilityUnansweredCount: number;
+    privatePackageCount: number;
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
