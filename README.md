@@ -150,11 +150,11 @@ You can tune vulnerability-based failures with `fail-on-vulnerability-severity`:
 
 ### Node.js And The Package Manager
 
-The step fails only for findings in npm packages. The PackageScanner service also
+This action reports on npm packages only. The PackageScanner service also
 checks the versions of Node.js and the package manager (npm, pnpm, Yarn 1, Bun)
 that `package.json` declares, but this action does not report the result, and an
-outdated version does not fail the step. To see it, scan the repository on
-[the upload page](https://www.package-scanner.dev/upload) or through
+outdated version does not fail the step. To see it, add your files on
+[the upload page](https://www.package-scanner.dev/upload) or scan them through
 [MCP](https://www.package-scanner.dev/guide/mcp).
 
 ### Packages That Could Not Be Checked

@@ -205,7 +205,7 @@ Accepted vulnerabilities:
 - The service rejects unknown fields, invalid values, IDs that start with `MAL-`,
   and lists with more than 200 entries.
 - Accepted findings are left out of the vulnerability failure decision only.
-  Malware and issues in Node.js itself cannot be accepted.
+  Malware and issues in Node.js or the package manager itself cannot be accepted.
 - The Action writes a workflow warning and a job summary entry for entries that
   expired or matched no finding.
 - The Action does not fail when the response mentions neither accepted findings

@@ -140,6 +140,10 @@ PR コメントに使う例:
 - `high`: `high` または `critical` で失敗させる
 - `critical`: `critical` のみで失敗させる
 
+### Node.js とパッケージマネージャー
+
+この Action が報告するのは、npm パッケージの結果だけです。PackageScanner のサービスは、`package.json` が指定する Node.js とパッケージマネージャー（npm、pnpm、Yarn 1、Bun）のバージョンも調べますが、この Action は結果を表示せず、バージョンが古くても step は失敗しません。確認するには、[アップロード画面](https://www.package-scanner.dev/ja/upload)か [MCP](https://www.package-scanner.dev/ja/guide/mcp) でスキャンしてください。
+
 ### 脆弱性を確認できなかったパッケージ
 
 脆弱性データベースが応答しない場合、対象パッケージに脆弱性があるかどうかは判定できません。これらは `vulnerability-count` に含まれないため、`vulnerability-count` が `0` でも問題なしとは限りません。Action は workflow の実行結果と job summary に警告を出し、件数を `vulnerability-unchecked-count` に出力します。マルウェアの確認には影響しません。
