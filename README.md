@@ -145,7 +145,7 @@ By default, the action fails the step when either of the following is true:
 You can tune vulnerability-based failures with `fail-on-vulnerability-severity`:
 
 - `off`: never fail because of vulnerabilities
-- `low`: fail on any vulnerability
+- `low`: fail on any vulnerability, also one without a known severity
 - `moderate`: fail on `moderate`, `high`, or `critical`
 - `high`: fail on `high` or `critical`
 - `critical`: fail only on `critical`

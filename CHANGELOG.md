@@ -7,6 +7,16 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+### Fixed
+
+- `fail-on-vulnerability-severity: low` now fails the step on any vulnerability
+  that is not accepted, as documented. Findings without a known severity did
+  not count before.
+
+### Security
+
+- CI fails when the committed `dist/` differs from what the source builds.
+
 ## [1.3.0] - 2026-12-25
 
 ### Added
