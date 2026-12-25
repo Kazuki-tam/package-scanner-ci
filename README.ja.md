@@ -74,6 +74,7 @@ jobs:
 | `fail-on-unchecked-vulnerabilities` | 脆弱性を確認できなかったパッケージがあるときに step を失敗させたい場合は `true` を指定します。デフォルトは `false` で、警告だけを出します。                                         |
 | `accepted-vulnerabilities`          | 受け入れた脆弱性の一覧を書いた JSON ファイルを、`working-directory` からの相対パスで指定します（任意）。受け入れた脆弱性は報告されますが、step は失敗しません。                     |
 | `enable-metadata-check`             | npm メタデータの追加チェックを含める場合は `true` を指定します。`package.json` が必要です。デフォルトは `false` です。                                                              |
+| `save-to-project`                   | `true` を指定すると、PackageScanner のチームのプロジェクトに[結果を保存](#プロジェクトへの保存)します。デフォルトは `false` です。                                                  |
 
 ## Outputs
 
@@ -87,6 +88,7 @@ jobs:
 - `vulnerability-critical-count`
 - `vulnerability-unchecked-count`
 - `vulnerability-accepted-count`
+- `scan-url` (`save-to-project` で保存したときだけ)
 
 `GITHUB_STEP_SUMMARY` が利用可能な場合、この Action は GitHub Actions の job summary に Markdown の要約も書き込みます。
 
@@ -178,6 +180,47 @@ pull request では、その pull request に含まれる一覧が使われま�
 
 ファイルの形式、警告、CODEOWNERS の例は、[脆弱性を受け入れる](docs/CONSUMER-GUIDE.ja.md#脆弱性を受け入れる) を参照してください。
 
+### プロジェクトへの保存
+
+ブランチのスキャン結果を、PackageScanner のチームのプロジェクトにためられます。
+
+1. プロジェクトの画面で、リポジトリとブランチを連携します。
+2. 画面に表示される `.package-scanner.json` を、ロックファイルと同じ場所か、それより上のディレクトリにコミットします。秘密の情報は含みません。
+3. ジョブに `id-token: write` の権限を与え、`save-to-project` を指定します。
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: scan
+        uses: Kazuki-tam/package-scanner-ci@v1
+        with:
+          save-to-project: "true"
+```
+
+Secrets の登録は要りません。GitHub が実行ごとに発行する署名付きのトークンで、リポジトリとブランチを確かめます。保存するのは、連携したブランチでの `push`、`schedule`、`workflow_dispatch` の実行だけです。プルリクエストは検査だけを行います。
+
+保存できなかった場合は警告だけを出します。step の成否は検査の結果だけで決まり、step が失敗したスキャンも保存されます。
+
+プルリクエストでは、`privateScopes` もプルリクエストのファイルから読み取ります。プルリクエストを開いた人がスコープを足すと、そのパッケージはマルウェアのリストと照合するだけになります。step は警告を出し、スコープの名前を示します。`.package-scanner.json` の変更には、CODEOWNERS などで人のレビューを必須にしてください。
+
+詳しくは[スキャン結果をプロジェクトに保存する](docs/CONSUMER-GUIDE.ja.md#スキャン結果をプロジェクトに保存する)を参照してください。
+
 ### Outputs の活用
 
 重大度別の出力があるため、PR コメント、Slack 通知、独自のデプロイゲートなどに流用しやすくなっています。
@@ -191,6 +234,7 @@ pull request では、その pull request に含まれる一覧が使われま�
 - 推定または設定されたパッケージマネージャ
 - `enable-metadata-check` フラグ
 - `accepted-vulnerabilities` で指定したファイルの内容（理由を含む）
+- `save-to-project` を使う場合は、`.package-scanner.json` の `project` と `privateScopes`。保存の対象になる実行では、リポジトリ、ブランチ、実行を示す、GitHub が発行した短時間有効なトークンも送ります
 
 この Action は常に `https://www.package-scanner.dev` 上のホスト版 PackageScanner サービスへデータを送信します。
 

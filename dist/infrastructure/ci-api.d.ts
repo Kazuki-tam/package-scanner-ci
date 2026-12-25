@@ -6,16 +6,19 @@ export interface CreateRequestBodyInput {
     packageJsonContent?: string;
     enableMetadataCheck?: boolean;
     acceptedVulnerabilities?: unknown[];
+    privateScopes?: string[];
 }
-export declare function createRequestBody({ lockfileContent, manager, packageJsonContent, enableMetadataCheck, acceptedVulnerabilities, }: CreateRequestBodyInput): Record<string, unknown>;
+export declare function createRequestBody({ lockfileContent, manager, packageJsonContent, enableMetadataCheck, acceptedVulnerabilities, privateScopes, }: CreateRequestBodyInput): Record<string, unknown>;
 export declare function getApiUrl(env: NodeJS.ProcessEnv): string;
+/** Scans like the address above, and saves the result. It is also the audience of the token. */
+export declare function getSaveUrl(): string;
 export interface AnalyzeResponse {
     ok: boolean;
     status: number;
     text: string;
 }
 /** The timeout covers both the response headers and the full response body. */
-export declare function postAnalyzeRequest(fetchImpl: typeof fetch, url: string, body: unknown, timeoutMs?: number): Promise<AnalyzeResponse>;
+export declare function postAnalyzeRequest(fetchImpl: typeof fetch, url: string, body: unknown, timeoutMs?: number, token?: string): Promise<AnalyzeResponse>;
 export declare function parseJsonResponseText(text: string): unknown;
 export declare function createRequestFailedMessage(status: number, responseText: string): string;
 //# sourceMappingURL=ci-api.d.ts.map

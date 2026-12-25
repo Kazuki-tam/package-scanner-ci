@@ -7,8 +7,21 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+### Added
+
+- `save-to-project` input: saves the scan to a project of your PackageScanner
+  team. It needs the permission `id-token: write`, a `.package-scanner.json`, and
+  a repository that is linked with the project. No secret is needed. Only `push`,
+  `schedule`, and `workflow_dispatch` runs on the linked branch are saved, and a
+  scan that cannot be saved only causes a warning. Without the input, the action
+  works as before
+- `scan-url` output and a link in the job summary for the saved scan
+
 ### Changed
 
+- packages that count as private get a warning of their own, which names the
+  scopes that apply to them. Before, the warning blamed the vulnerability
+  database. The outputs and the result of the step stay the same
 - document that the action does not report or fail on an outdated Node.js version
   or package manager, which the service checks as well
 

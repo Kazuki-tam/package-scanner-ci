@@ -38,8 +38,13 @@ Current hardening measures in this repository include:
 
 - rejecting `working-directory`, `lockfile`, `package-json`, and
   `accepted-vulnerabilities` paths that escape the GitHub workspace
-- sending requests only to `https://www.package-scanner.dev`
+- sending requests only to `https://www.package-scanner.dev` and, with
+  `save-to-project`, to the address where GitHub issues tokens for the job
+- asking for a token that only `https://www.package-scanner.dev/api/ci/scans`
+  accepts, and masking it in the log
 - accepting only `npm`, `pnpm`, `yarn`, and `bun` as `package-manager`
+- naming the scopes that `.package-scanner.json` marks as private in a warning,
+  because a pull request can add one to keep a package from being looked up
 - timing out analysis requests after 120 seconds
 - validating GitHub Actions output values before writing to `GITHUB_OUTPUT`
 - sanitizing API-derived values before writing them to logs or

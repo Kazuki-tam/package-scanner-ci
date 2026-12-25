@@ -81,6 +81,7 @@ For a step-by-step setup guide, see `docs/CONSUMER-GUIDE.md`.
 | `fail-on-unchecked-vulnerabilities` | Set to `true` to fail the step when vulnerabilities could not be checked for some packages. By default the step only warns. Default: `false`.            |
 | `accepted-vulnerabilities`          | Optional path to a JSON file, relative to `working-directory`, that lists accepted vulnerabilities. They are still reported but do not fail the step.    |
 | `enable-metadata-check`             | Set to `true` to include npm metadata checks. Requires `package.json`. Default: `false`.                                                                 |
+| `save-to-project`                   | Set to `true` to [save the scan](#saving-scans-to-a-project) to a project of your PackageScanner team. Default: `false`.                                 |
 
 ## Outputs
 
@@ -94,6 +95,7 @@ For a step-by-step setup guide, see `docs/CONSUMER-GUIDE.md`.
 - `vulnerability-critical-count`
 - `vulnerability-unchecked-count`
 - `vulnerability-accepted-count`
+- `scan-url` (only when `save-to-project` saved the scan)
 
 The action also writes a Markdown summary to the GitHub Actions job summary when
 `GITHUB_STEP_SUMMARY` is available.
@@ -203,6 +205,54 @@ human review for changes to this file, for example with CODEOWNERS.
 See [Accept a Vulnerability](docs/CONSUMER-GUIDE.md#accept-a-vulnerability) for
 the file format, the warnings, and a CODEOWNERS example.
 
+### Saving Scans To A Project
+
+A team can keep the scans of a branch in a project on PackageScanner:
+
+1. Link the repository and the branch on the page of the project.
+2. Commit the `.package-scanner.json` shown there next to the lockfile, or in a
+   directory above it. It holds no secret.
+3. Give the job the permission `id-token: write`, and set `save-to-project`:
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: scan
+        uses: Kazuki-tam/package-scanner-ci@v1
+        with:
+          save-to-project: "true"
+```
+
+There is no secret to store. GitHub signs a token for each run, which tells the
+service the repository and the branch. Only `push`, `schedule`, and
+`workflow_dispatch` runs on the linked branch are saved. Pull requests are only
+checked.
+
+A scan that cannot be saved only causes a warning. The result of the scan alone
+decides whether the step passes, and a scan that fails the step is saved too.
+On pull requests, the action reads `privateScopes` from the pull request itself.
+Whoever opens one can add a scope, so that a package is only compared with the
+malware list. The step warns and names the scopes. Require a human review for
+changes to `.package-scanner.json`, for example with CODEOWNERS.
+
+See [Save Scans to a Project](docs/CONSUMER-GUIDE.md#save-scans-to-a-project).
+
 ### Using The Outputs
 
 These severity-specific outputs make it easy to drive PR comments, Slack
@@ -217,6 +267,9 @@ When this action runs, it may transmit:
 - the inferred or configured package manager
 - the `enable-metadata-check` flag
 - the contents of the `accepted-vulnerabilities` file, including the reasons
+- with `save-to-project`: `project` and `privateScopes` from
+  `.package-scanner.json` and, for runs that can be saved, a short-lived token
+  from GitHub that names the repository, the branch, and the run
 
 This action always sends data to the hosted PackageScanner service at
 `https://www.package-scanner.dev`.

@@ -6,6 +6,7 @@ import {
   resolveAcceptedVulnerabilitiesInput,
   resolveLockfileInput,
   resolvePackageJsonInput,
+  resolveProjectFile,
   resolveWorkingDirectory,
   type ParsedCiAnalyzeResult,
   normalizeVulnerabilitySeverityThreshold,
@@ -18,8 +19,10 @@ import {
   parseJsonResponseText,
   postAnalyzeRequest,
 } from "../infrastructure/index.js";
+import { formatPrivateWarning } from "./format-private-warning.js";
 import { formatUncheckedWarning } from "./format-unchecked-warning.js";
 import { formatUnusedAcceptancesWarning } from "./format-unused-acceptances-warning.js";
+import { reportSaveOutcome, scanAndSave } from "./save-to-project.js";
 
 export type RunPackageScannerActionResult = ParsedCiAnalyzeResult;
 
@@ -62,26 +65,45 @@ export async function runPackageScannerAction({
     readDeps,
   );
   const packageJsonContent = resolvePackageJsonInput(workingDirectory, env, readDeps);
+  const isSaveRequested = env.PACKAGE_SCANNER_SAVE_TO_PROJECT === "true";
+  const projectFile = isSaveRequested
+    ? resolveProjectFile(
+        workingDirectory,
+        pathModule.resolve(env.GITHUB_WORKSPACE || cwd),
+        env,
+        readDeps,
+      )
+    : undefined;
   const requestBody = createRequestBody({
     lockfileContent,
     manager,
     packageJsonContent,
     enableMetadataCheck: env.PACKAGE_SCANNER_ENABLE_METADATA_CHECK === "true",
     acceptedVulnerabilities: resolveAcceptedVulnerabilitiesInput(workingDirectory, env, readDeps),
+    privateScopes: projectFile?.privateScopes,
   });
 
-  const response = await postAnalyzeRequest(
-    fetchImpl,
-    getApiUrl(env),
-    requestBody,
-    requestTimeoutMs,
-  );
+  const savedResponse = isSaveRequested
+    ? await scanAndSave({
+        env,
+        fetchImpl,
+        body: requestBody,
+        project: projectFile?.project,
+        timeoutMs: requestTimeoutMs,
+        writeStdout,
+      })
+    : undefined;
+  const response =
+    savedResponse ??
+    (await postAnalyzeRequest(fetchImpl, getApiUrl(env), requestBody, requestTimeoutMs));
 
   if (!response.ok) {
     throw new Error(createRequestFailedMessage(response.status, response.text));
   }
 
-  const parsed = parseCiAnalyzeSuccessResponse(parseJsonResponseText(response.text));
+  const result = parseJsonResponseText(response.text);
+  const parsed = parseCiAnalyzeSuccessResponse(result);
+  const scanUrl = savedResponse ? reportSaveOutcome(result, writeStdout) : undefined;
   const failOnMalware = env.PACKAGE_SCANNER_FAIL_ON_MALWARE !== "false";
   const failOnUnchecked = env.PACKAGE_SCANNER_FAIL_ON_UNCHECKED_VULNERABILITIES === "true";
   const vulnerabilityThreshold = normalizeVulnerabilitySeverityThreshold(
@@ -95,6 +117,7 @@ export async function runPackageScannerAction({
     vulnerabilitySeverityCounts: parsed.vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount: parsed.vulnerabilityUncheckedCount,
     vulnerabilityAcceptedCount: parsed.vulnerabilityAcceptedCount,
+    scanUrl,
   };
   const writeDeps = { appendFileSync: fsModule.appendFileSync };
 
@@ -103,6 +126,8 @@ export async function runPackageScannerAction({
     env.GITHUB_STEP_SUMMARY,
     {
       ...report,
+      vulnerabilityUnansweredCount: parsed.vulnerabilityUnansweredCount,
+      privatePackageCount: parsed.privatePackageNames.length,
       unusedAcceptances: parsed.unusedAcceptances,
       totalPackages: parsed.totalPackages,
       failOnMalware,
@@ -113,8 +138,11 @@ export async function runPackageScannerAction({
   );
 
   // Written before any failure below, so they are not lost when the step fails for another reason.
-  if (parsed.vulnerabilityUncheckedCount > 0) {
-    writeStdout(formatUncheckedWarning(parsed.vulnerabilityUncheckedCount, parsed.totalPackages));
+  if (parsed.vulnerabilityUnansweredCount > 0) {
+    writeStdout(formatUncheckedWarning(parsed.vulnerabilityUnansweredCount, parsed.totalPackages));
+  }
+  if (parsed.privatePackageNames.length > 0) {
+    writeStdout(formatPrivateWarning(parsed.privatePackageNames, projectFile?.privateScopes ?? []));
   }
   if (parsed.unusedAcceptances.length > 0) {
     writeStdout(formatUnusedAcceptancesWarning(parsed.unusedAcceptances));

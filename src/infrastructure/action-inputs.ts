@@ -6,6 +6,7 @@ import {
   inferManagerFromFilename,
   normalizePackageManager,
 } from "../domain/lockfile.js";
+import { parseProjectFile, PROJECT_FILE, type ProjectFile } from "../domain/project-file.js";
 import type { PathFsDeps } from "../support/fs-deps.js";
 
 function defaultRealpathSync(filePath: fs.PathLike): string {
@@ -214,6 +215,47 @@ export function resolveAcceptedVulnerabilitiesInput(
   }
 
   return parsed;
+}
+
+/**
+ * Reads the nearest project file, from the directory of the lockfile up to the workspace. Returns
+ * undefined when there is none.
+ */
+export function resolveProjectFile(
+  dir: string,
+  workspace: string,
+  env: NodeJS.ProcessEnv,
+  {
+    existsSync = fs.existsSync,
+    readFileSync = fs.readFileSync,
+    realpathSync = defaultRealpathSync,
+    pathModule = path,
+  }: PathFsDeps = {},
+): ProjectFile | undefined {
+  // The working directory is a real path, so the workspace has to be one to compare them.
+  const root = tryRealpathSync(workspace, realpathSync) || workspace;
+  const lockfileInput = getTrimmedEnv(env, "PACKAGE_SCANNER_LOCKFILE");
+  let current = pathModule.dirname(pathModule.resolve(dir, lockfileInput || PROJECT_FILE));
+
+  while (isPathInside(root, current, pathModule)) {
+    const relativePath = pathModule.join(pathModule.relative(root, current), PROJECT_FILE);
+    const filePath = resolveWorkspaceScopedPath(root, relativePath, PROJECT_FILE, {
+      existsSync,
+      realpathSync,
+      pathModule,
+    });
+    const content = readFileIfExists(filePath, { existsSync, readFileSync });
+
+    if (content !== undefined) {
+      return parseProjectFile(content);
+    }
+    if (current === pathModule.dirname(current)) {
+      break;
+    }
+    current = pathModule.dirname(current);
+  }
+
+  return undefined;
 }
 
 function toErrorDetail(error: unknown): string {

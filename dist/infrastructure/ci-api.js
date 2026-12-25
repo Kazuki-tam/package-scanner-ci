@@ -30,7 +30,7 @@ function toRequestError(error, timeoutMs) {
     }
     return undefined;
 }
-export function createRequestBody({ lockfileContent, manager, packageJsonContent, enableMetadataCheck = false, acceptedVulnerabilities = [], }) {
+export function createRequestBody({ lockfileContent, manager, packageJsonContent, enableMetadataCheck = false, acceptedVulnerabilities = [], privateScopes = [], }) {
     if (!lockfileContent && !packageJsonContent) {
         throw new Error("PackageScanner: no lockfile or package.json found. Commit a lockfile or package.json, or set inputs.");
     }
@@ -52,6 +52,7 @@ export function createRequestBody({ lockfileContent, manager, packageJsonContent
     const options = {
         ...(enableMetadataCheck ? { enableMetadataCheck: true } : {}),
         ...(acceptedVulnerabilities.length > 0 ? { acceptedVulnerabilities } : {}),
+        ...(privateScopes.length > 0 ? { privateScopes } : {}),
     };
     if (Object.keys(options).length > 0) {
         body.options = options;
@@ -66,12 +67,20 @@ export function getApiUrl(env) {
     }
     return `${DEFAULT_API_BASE_URL}/api/ci/analyze`;
 }
+/** Scans like the address above, and saves the result. It is also the audience of the token. */
+export function getSaveUrl() {
+    return `${DEFAULT_API_BASE_URL}/api/ci/scans`;
+}
 /** The timeout covers both the response headers and the full response body. */
-export async function postAnalyzeRequest(fetchImpl, url, body, timeoutMs = ANALYZE_REQUEST_TIMEOUT_MS) {
+export async function postAnalyzeRequest(fetchImpl, url, body, timeoutMs = ANALYZE_REQUEST_TIMEOUT_MS, token) {
     try {
         const response = await fetchImpl(url, {
             method: "POST",
-            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
             body: JSON.stringify(body),
             signal: AbortSignal.timeout(timeoutMs),
         });

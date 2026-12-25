@@ -222,6 +222,61 @@ workflow で `paths` フィルタを使っている場合は、一覧を変更�
     enable-metadata-check: "true"
 ```
 
+### スキャン結果をプロジェクトに保存する
+
+PackageScanner のチームがあれば、ブランチのスキャン結果をプロジェクトにためて、前回から何が変わったかをチームで見られます。
+
+1. プロジェクトの画面で、リポジトリとブランチを連携します。チームのオーナーかメンバーの権限が必要です。
+2. 画面に表示される `.package-scanner.json` をコミットします。
+
+   ```json
+   {
+     "$schema": "https://www.package-scanner.dev/schemas/project.json",
+     "project": "team-id/project-id"
+   }
+   ```
+
+   ロックファイルのあるディレクトリからリポジトリのルートまでをさかのぼり、最も近いファイルを使います。monorepo では、パッケージごとに置けます。
+
+3. ジョブに `id-token: write` の権限を与え、`save-to-project` を指定します。
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: scan
+        uses: Kazuki-tam/package-scanner-ci@v1
+        with:
+          save-to-project: "true"
+```
+
+知っておくとよいこと:
+
+- 保存するのは、連携したブランチでの `push`、`schedule`、`workflow_dispatch` の実行だけです。`pull_request` などの実行は、ブランチにない変更を含むことがあるため、検査だけを行います
+- `id-token: write` は、どのリポジトリのどのブランチの実行かを示す署名付きのトークンを、GitHub から受け取るための権限です。リポジトリに書き込む権限は与えません
+- 最初に保存したときに、プロジェクトとリポジトリの ID が結び付きます。その後はリポジトリの名前を変えても保存できますが、同じ名前で作り直したリポジトリからは保存できません。リポジトリを作り直したときや、所有者を変えたときは、連携を解除してからもう一度連携してください
+- 保存したスキャンの URL は `scan-url` に出力され、job summary にもリンクが付きます
+- 保存できなかった場合は警告だけを出し、step の成否は検査の結果で決まります
+- `privateScopes` には、名前を外部に送らない非公開パッケージのスコープを `@acme` のように書けます。これらのパッケージは「確認できなかった」と数えるため、`fail-on-unchecked-vulnerabilities` とは併用しないでください。ファイルが JSON として正しくない場合と、スコープの書き方が正しくない場合は、名前が送られるのを防ぐために step を失敗させます。
+- プルリクエストでは、プルリクエストのファイルを使います。開いた人がスコープを足すと、そのパッケージはマルウェアのリストと照合するだけになります。step は警告を出し、スコープの名前を示します。`.package-scanner.json` を CODEOWNERS に加えるなどして、変更には人のレビューを必須にしてください
+- 古い実行の結果で、新しい実行の結果を置き換えることはできません。古い実行をやり直した場合は、検査だけを行い、notice を出します
+- `.package-scanner.json` をダウンロードすると、ブラウザが名前の先頭の `.` を外すことがあります。コミットする前に戻してください
+
 ## Outputs の使い方
 
 この Action は次の outputs を公開します。
@@ -236,6 +291,7 @@ workflow で `paths` フィルタを使っている場合は、一覧を変更�
 - `vulnerability-critical-count`
 - `vulnerability-unchecked-count`
 - `vulnerability-accepted-count`
+- `scan-url` (`save-to-project` で保存したときだけ)
 
 後続 step でレポートやワークフロー制御に利用できます。
 
@@ -338,6 +394,7 @@ GitHub Actions の `schedule` は UTC 基準です。チームの運用に合わ
 - 推定または設定されたパッケージマネージャ
 - metadata-check フラグ
 - `accepted-vulnerabilities` で指定したファイルの内容（理由を含む）
+- `save-to-project` を使う場合は、`.package-scanner.json` の `project` と `privateScopes`。保存の対象になる実行では、リポジトリ、ブランチ、実行を示す、GitHub が発行した短時間有効なトークンも送ります
 
 パスはチェックアウト済み GitHub workspace 内に収まっていなければなりません。絶対パスや workspace 外へのパストラバーサルは拒否されます。
 

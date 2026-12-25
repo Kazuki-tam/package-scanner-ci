@@ -57,6 +57,7 @@ export function writeGitHubOutputs(
     vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount,
     vulnerabilityAcceptedCount,
+    scanUrl,
   }: {
     analysisId: string;
     malwareCount: number;
@@ -64,6 +65,8 @@ export function writeGitHubOutputs(
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
     vulnerabilityAcceptedCount: number;
+    /** Only for a scan that was saved to a project. */
+    scanUrl?: string;
   },
   { appendFileSync = fs.appendFileSync }: { appendFileSync?: typeof fs.appendFileSync } = {},
 ): void {
@@ -81,6 +84,7 @@ export function writeGitHubOutputs(
     ]),
     ["vulnerability-unchecked-count", vulnerabilityUncheckedCount],
     ["vulnerability-accepted-count", vulnerabilityAcceptedCount],
+    ...(scanUrl ? [["scan-url", scanUrl] as [string, string]] : []),
   ];
 
   for (const [name, value] of entries) {
@@ -93,6 +97,8 @@ export interface CiAnalyzeSuccessResponse {
   malware?: unknown[];
   /** Accepted findings stay in the list and carry `accepted: { reason, expires }`. */
   vulnerabilities?: unknown[];
+  /** Private packages carry `isPrivate: true`. */
+  packages?: unknown[];
   /** Accepted entries that had no effect. Omitted when there is nothing to report. */
   unusedAcceptances?: unknown[];
   summary?: {
@@ -111,6 +117,10 @@ export interface ParsedCiAnalyzeResult {
   vulnerabilityCount: number;
   vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
   vulnerabilityUncheckedCount: number;
+  /** The part of the unchecked packages that the vulnerability database gave no answer for. */
+  vulnerabilityUnansweredCount: number;
+  /** The names of the others, which count as private, so that nobody was asked. */
+  privatePackageNames: string[];
   /** Accepted findings. They are also part of `vulnerabilityCount` and the severity counts. */
   vulnerabilityAcceptedCount: number;
   unusedAcceptances: UnusedAcceptance[];
@@ -168,24 +178,30 @@ export function writeGitHubStepSummary(
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount,
+    vulnerabilityUnansweredCount,
+    privatePackageCount,
     vulnerabilityAcceptedCount,
     unusedAcceptances,
     totalPackages,
     failOnMalware,
     failOnUnchecked,
     vulnerabilityThreshold,
+    scanUrl,
   }: {
     analysisId: string;
     malwareCount: number;
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
+    vulnerabilityUnansweredCount: number;
+    privatePackageCount: number;
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
     failOnMalware: boolean;
     failOnUnchecked: boolean;
     vulnerabilityThreshold: VulnerabilitySeverityThreshold;
+    scanUrl?: string;
   },
   { appendFileSync = fs.appendFileSync }: { appendFileSync?: typeof fs.appendFileSync } = {},
 ): void {
@@ -210,10 +226,18 @@ export function writeGitHubStepSummary(
     `| Vulnerabilities not checked | ${vulnerabilityUncheckedCount} |`,
     `| Vulnerabilities accepted | ${vulnerabilityAcceptedCount} |`,
     "",
-    ...(vulnerabilityUncheckedCount > 0
+    ...(scanUrl ? [`[Open the saved scan](${scanUrl})`, ""] : []),
+    ...(privatePackageCount > 0
       ? [
           "> [!WARNING]",
-          `> The vulnerability database did not respond for ${vulnerabilityUncheckedCount} packages. Re-run the scan before treating them as clean.`,
+          `> ${privatePackageCount} packages count as private. They were only compared with the malware list.`,
+          "",
+        ]
+      : []),
+    ...(vulnerabilityUnansweredCount > 0
+      ? [
+          "> [!WARNING]",
+          `> The vulnerability database did not respond for ${vulnerabilityUnansweredCount} packages. Re-run the scan before treating them as clean.`,
           "",
         ]
       : []),
@@ -247,6 +271,9 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
   const vulnerabilitySeverityCounts = countVulnerabilitiesBySeverity(vulnerabilities);
   const vulnerabilityCount =
     readNonNegativeInteger(summary?.vulnerabilityCount) ?? vulnerabilities.length;
+  const vulnerabilityUncheckedCount =
+    readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0;
+  const privatePackageNames = readPrivatePackageNames(record.packages);
   const analysisId = typeof record.analysisId === "string" ? record.analysisId : "";
 
   return {
@@ -256,13 +283,29 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
     vulnerabilities,
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
-    vulnerabilityUncheckedCount: readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0,
+    vulnerabilityUncheckedCount,
+    vulnerabilityUnansweredCount: Math.max(
+      vulnerabilityUncheckedCount - privatePackageNames.length,
+      0,
+    ),
+    privatePackageNames,
     vulnerabilityAcceptedCount: countAcceptedVulnerabilities(vulnerabilities),
     unusedAcceptances: readArray(record.unusedAcceptances, "unusedAcceptances").map(
       toUnusedAcceptance,
     ),
     totalPackages: readNonNegativeInteger(summary?.total) ?? null,
   };
+}
+
+/** Only for an explanation, so a list of another shape is no reason to fail. */
+function readPrivatePackageNames(packages: unknown): string[] {
+  const entries: Array<{ name?: unknown; isPrivate?: unknown } | null> = Array.isArray(packages)
+    ? packages
+    : [];
+
+  return entries
+    .filter((entry) => entry?.isPrivate === true)
+    .map((entry) => String(entry?.name ?? ""));
 }
 
 function asOptionalRecord(value: unknown): Record<string, unknown> | undefined {

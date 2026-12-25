@@ -34,6 +34,10 @@ jobs:
           # list comes from the pull request itself, so require a human review
           # for changes to this file (for example with CODEOWNERS).
           # accepted-vulnerabilities: ".github/accepted-vulnerabilities.json"
+          # Optional: keep the scans of the branch in a project of your team. Also
+          # needs "id-token: write" in the permissions above, a linked repository,
+          # and a .package-scanner.json.
+          # save-to-project: "true"
 
       - name: Print scan summary
         env:
