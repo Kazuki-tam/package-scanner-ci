@@ -16,14 +16,15 @@ function formatNotSavedWarning(reason, { isCertain = true } = {}) {
  * Scans and saves in one request. Returns undefined when there is no result to use, and the scan
  * then has to be made without saving.
  */
-export async function scanAndSave({ env, fetchImpl, body, project, timeoutMs, writeStdout, }) {
+export async function scanAndSave({ env, fetchImpl, body, project, projectProblem, timeoutMs, writeStdout, }) {
     const event = env.GITHUB_EVENT_NAME ?? "";
     if (!SAVED_EVENTS.has(event)) {
         writeStdout(`PackageScanner: runs for ${toSafeLogText(event) || "an unknown event"} are checked, but not saved to the project`);
         return undefined;
     }
     if (!project) {
-        writeStdout(formatNotSavedWarning(`${PROJECT_FILE} next to the lockfile, or in a directory above, must name it as "project": "team-id/project-id". The page of the project shows the file. A download can lose the dot at the start of its name.`));
+        writeStdout(formatNotSavedWarning(projectProblem ??
+            `${PROJECT_FILE} next to the lockfile, or in a directory above, must name it as "project": "team-id/project-id". The page of the project shows the file. A download can lose the dot at the start of its name.`));
         return undefined;
     }
     const url = getSaveUrl();

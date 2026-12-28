@@ -5,6 +5,8 @@ import {
   describeUnusedAcceptance,
   type UnusedAcceptance,
 } from "../domain/accepted-vulnerability.js";
+import { countByEcosystem, type EcosystemCounts } from "../domain/ecosystem.js";
+import { describeOutdatedRuntimes } from "../domain/runtime.js";
 import {
   countVulnerabilitiesBySeverity,
   VULNERABILITY_SEVERITY_ORDER,
@@ -101,6 +103,10 @@ export interface CiAnalyzeSuccessResponse {
   packages?: unknown[];
   /** Accepted entries that had no effect. Omitted when there is nothing to report. */
   unusedAcceptances?: unknown[];
+  /** What the scan covers: `npm`, `composer`, or both. */
+  ecosystems?: unknown[];
+  /** The declared versions of Node.js and PHP. Omitted when no file declares one. */
+  runtime?: unknown[];
   summary?: {
     total?: number;
     vulnerabilityCount?: number;
@@ -125,6 +131,10 @@ export interface ParsedCiAnalyzeResult {
   vulnerabilityAcceptedCount: number;
   unusedAcceptances: UnusedAcceptance[];
   totalPackages: number | null;
+  /** Only for a scan that covers Composer. */
+  ecosystemCounts: EcosystemCounts[] | undefined;
+  /** Versions of Node.js and PHP that need an update, described for people. */
+  outdatedRuntimes: string[];
 }
 
 function asResponseRecord(value: unknown): Record<string, unknown> {
@@ -183,6 +193,8 @@ export function writeGitHubStepSummary(
     vulnerabilityAcceptedCount,
     unusedAcceptances,
     totalPackages,
+    ecosystemCounts = [],
+    outdatedRuntimes = [],
     failOnMalware,
     failOnUnchecked,
     vulnerabilityThreshold,
@@ -198,6 +210,8 @@ export function writeGitHubStepSummary(
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
+    ecosystemCounts?: EcosystemCounts[];
+    outdatedRuntimes?: string[];
     failOnMalware: boolean;
     failOnUnchecked: boolean;
     vulnerabilityThreshold: VulnerabilitySeverityThreshold;
@@ -226,6 +240,17 @@ export function writeGitHubStepSummary(
     `| Vulnerabilities not checked | ${vulnerabilityUncheckedCount} |`,
     `| Vulnerabilities accepted | ${vulnerabilityAcceptedCount} |`,
     "",
+    ...(ecosystemCounts.length > 0
+      ? [
+          "| Ecosystem | Packages | Malware | Vulnerabilities |",
+          "| --- | ---: | ---: | ---: |",
+          ...ecosystemCounts.map(
+            (counts) =>
+              `| ${counts.name} | ${counts.packageCount} | ${counts.malwareCount} | ${counts.vulnerabilityCount} |`,
+          ),
+          "",
+        ]
+      : []),
     ...(scanUrl ? [`[Open the saved scan](${scanUrl})`, ""] : []),
     ...(privatePackageCount > 0
       ? [
@@ -237,7 +262,7 @@ export function writeGitHubStepSummary(
     ...(vulnerabilityUnansweredCount > 0
       ? [
           "> [!WARNING]",
-          `> The vulnerability database did not respond for ${vulnerabilityUnansweredCount} packages. Re-run the scan before treating them as clean.`,
+          `> Vulnerabilities could not be checked for ${vulnerabilityUnansweredCount} packages, because the vulnerability database did not respond or their exact release is not known, as for a branch. Re-run the scan, and do not treat them as clean when they are still listed.`,
           "",
         ]
       : []),
@@ -249,6 +274,15 @@ export function writeGitHubStepSummary(
           ...unusedAcceptances.map(
             (entry) => `> - ${toSafeMarkdownText(describeUnusedAcceptance(entry))}`,
           ),
+          "",
+        ]
+      : []),
+    ...(outdatedRuntimes.length > 0
+      ? [
+          "> [!WARNING]",
+          "> Outdated language versions, which do not fail the step:",
+          ">",
+          ...outdatedRuntimes.map((description) => `> - ${toSafeMarkdownText(description)}`),
           "",
         ]
       : []),
@@ -294,6 +328,15 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
       toUnusedAcceptance,
     ),
     totalPackages: readNonNegativeInteger(summary?.total) ?? null,
+    ecosystemCounts:
+      Array.isArray(record.ecosystems) && record.ecosystems.includes("composer")
+        ? countByEcosystem(
+            Array.isArray(record.packages) ? record.packages : [],
+            malware,
+            vulnerabilities,
+          )
+        : undefined,
+    outdatedRuntimes: describeOutdatedRuntimes(record.runtime),
   };
 }
 

@@ -28,6 +28,9 @@ export interface CreateRequestBodyInput {
   lockfileContent?: string;
   manager?: string;
   packageJsonContent?: string;
+  composerLockContent?: string;
+  phpVersionContent?: string;
+  dockerfileContent?: string;
   enableMetadataCheck?: boolean;
   acceptedVulnerabilities?: unknown[];
   privateScopes?: string[];
@@ -53,11 +56,14 @@ export function createRequestBody({
   lockfileContent,
   manager,
   packageJsonContent,
+  composerLockContent,
+  phpVersionContent,
+  dockerfileContent,
   enableMetadataCheck = false,
   acceptedVulnerabilities = [],
   privateScopes = [],
 }: CreateRequestBodyInput): Record<string, unknown> {
-  if (!lockfileContent && !packageJsonContent) {
+  if (!lockfileContent && !packageJsonContent && !composerLockContent) {
     throw new Error(
       "PackageScanner: no lockfile or package.json found. Commit a lockfile or package.json, or set inputs.",
     );
@@ -86,6 +92,18 @@ export function createRequestBody({
 
   if (packageJsonContent) {
     body.packageJsonContent = packageJsonContent;
+  }
+
+  if (composerLockContent) {
+    body.composerLockContent = composerLockContent;
+  }
+
+  if (phpVersionContent) {
+    body.phpVersionContent = phpVersionContent;
+  }
+
+  if (dockerfileContent) {
+    body.dockerfileContent = dockerfileContent;
   }
 
   const options: Record<string, unknown> = {

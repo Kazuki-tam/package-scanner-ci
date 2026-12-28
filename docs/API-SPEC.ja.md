@@ -22,7 +22,7 @@
 
 この Action は Composite Action であり、次を行います。
 
-- チェックアウト済み workspace から `package.json` と対応ロックファイルを解決する
+- チェックアウト済み workspace から `package.json`、対応ロックファイル、`composer.lock` を解決する
 - PackageScanner サービス向けの JSON リクエストを組み立てる
 - HTTPS `POST` で送信する
 - 要約値を GitHub Actions outputs に書き込む
@@ -30,7 +30,7 @@
 
 この Action 自体はローカルでパッケージ解析を行いません。
 
-この Action が扱うのは、npm パッケージの検出結果だけです。サービスは、`package.json` が指定する Node.js とパッケージマネージャーのバージョンも調べますが（レスポンスの `runtime` と `packageManagers`）、Action はどちらも使いません。outputs は変わらず、step の失敗条件にもなりません。
+この Action は、npm と Composer のパッケージの検出結果を扱います。outputs の件数と step の失敗条件では、両者を区別しません。サービスは、指定されている PHP と Node.js のバージョンも調べます（レスポンスの `runtime`）。更新が必要なものは、workflow の警告と job summary で知らせます。outputs は変わらず、step の失敗条件にもなりません。パッケージマネージャー自体の結果（`packageManagers`）は使いません。
 
 ## 3. 対応ファイル
 
@@ -42,12 +42,14 @@
 - `pnpm-lock.yml`
 - `yarn.lock`
 - `bun.lock`
+- `composer.lock` と、同じ場所にある `.php-version`
+- Dockerfile（`dockerfile` で指定した場合だけ）
 
 非対応:
 
 - `bun.lockb`
 
-ロックファイル自動検出順:
+npm、pnpm、Yarn、Bun のロックファイルの自動検出順:
 
 1. `package-lock.json`
 2. `pnpm-lock.yaml`
@@ -59,8 +61,11 @@
 
 - `lockfile` を省略した場合、Action は `working-directory` 配下で対応ロックファイルの自動検出を試みます。
 - `package-json` を省略した場合、`working-directory` に `package.json` が存在すればそれを読み取ります。
+- `composer-lock` を省略した場合、`lockfile` と同じディレクトリに（`lockfile` も省略した場合は `working-directory` に）`composer.lock` が存在すればそれを読み取ります。npm のファイルと一緒に、1 回のリクエストで送信します。
+- `lockfile` に `composer.lock` を指定した場合、そのファイルだけをスキャンします。`package.json` は、`package-json` を指定した場合だけ読み取ります。
+- `composer.json` は読み取りません。
 - Action の実行には、`package.json` または対応ロックファイルのいずれか少なくとも 1 つが必要です。
-- `working-directory`、`lockfile`、`package-json`、`accepted-vulnerabilities` は GitHub workspace 内に解決される必要があります。絶対パスや workspace 外へのパストラバーサルは拒否されます。
+- `working-directory`、`lockfile`、`package-json`、`composer-lock`、`dockerfile`、`accepted-vulnerabilities` は GitHub workspace 内に解決される必要があります。絶対パスや workspace 外へのパストラバーサルは拒否されます。
 
 ## 4. 実行要件
 
@@ -78,6 +83,8 @@
 | `working-directory`                 | string                                       | No       | `.`       | `lockfile` と `package.json` を解決する基準ディレクトリです。                                                                      |
 | `lockfile`                          | string                                       | No       | `""`      | `working-directory` からの相対パスで指定するロックファイルです。未指定時は自動検出されます。                                       |
 | `package-json`                      | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する `package.json` です。未指定時は `package.json` を使います。                           |
+| `composer-lock`                     | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する `composer.lock` です。未指定時は、ロックファイルと同じ場所にあるものを使います。      |
+| `dockerfile`                        | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する Dockerfile です。PHP と Node.js のバージョンを調べます。指定しなければ送信しません。  |
 | `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | ロックファイル名から package manager を推定できない場合の任意の上書き指定です。                                                    |
 | `fail-on-malware`                   | string                                       | No       | `"true"`  | `"false"` を指定すると、マルウェア検出時も step は成功のままになります。                                                           |
 | `fail-on-vulnerability-severity`    | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | step を失敗させる最小の脆弱性重大度です。`high` は `high` と `critical` を意味します。                                             |
@@ -111,7 +118,7 @@
 - `vulnerability-unchecked-count` は、脆弱性データベースから回答を得られなかったパッケージの件数です。`vulnerability-count` には含まれません。1 件以上ある場合、Action は workflow の警告も出します。
 - `vulnerability-accepted-count` は、返却された脆弱性のうち、サービスが受け入れ済みと示したものの件数です。`vulnerability-count` と重大度別件数にも含まれます。
 - 重大度別件数は正規化済みの脆弱性重大度から算出されます。
-- `GITHUB_STEP_SUMMARY` が利用可能な場合は、人が読みやすい CI 出力として Markdown の要約表も書き込みます。
+- `GITHUB_STEP_SUMMARY` が利用可能な場合は、人が読みやすい CI 出力として Markdown の要約表も書き込みます。`composer.lock` を含むスキャンでは、npm と Composer の件数を分けた表も加えます。
 
 ## 7. Action が送信する内容
 
@@ -133,6 +140,9 @@ Accept: application/json
   "lockfileContent": "string, optional",
   "manager": "npm | pnpm | yarn | bun, optional",
   "packageJsonContent": "string, optional",
+  "composerLockContent": "string, optional",
+  "phpVersionContent": "string, optional",
+  "dockerfileContent": "string, optional",
   "options": {
     "enableMetadataCheck": true,
     "acceptedVulnerabilities": [
@@ -159,13 +169,17 @@ Accept: application/json
 - `lockfileContent` は、対応ロックファイルが見つかった場合または明示指定された場合に含まれます
 - `manager` は `lockfileContent` と一緒に含まれます
 - `packageJsonContent` は、`package.json` が見つかった場合または明示指定された場合に含まれます
+- `composerLockContent` は、`composer.lock` が見つかった場合または明示指定された場合に含まれます
+- `phpVersionContent` は、その `composer.lock` と同じ場所にある `.php-version` の内容です。ファイルが存在し、空でないときに含まれます
+- `dockerfileContent` は `dockerfile` を指定したときだけ含まれます
 - `options.enableMetadataCheck` は `enable-metadata-check: "true"` のときだけ含まれます
 - `options.acceptedVulnerabilities` は `accepted-vulnerabilities` のファイルの内容です。input が指定され、一覧が空でないときだけ含まれます
-- `options.privateScopes` は `save-to-project` が使う `.package-scanner.json` の値です。保存しない場合にも含まれます
+- `options.privateScopes` は `.package-scanner.json` の値です。`save-to-project` を指定したときだけ、保存しない場合にも含まれます。ロックファイルのディレクトリから workspace までにあるすべてのファイルのスコープを合わせて使います
+- `project` は、そのうち最も近いファイルの値です。ロックファイルより上のディレクトリにあるファイルは、そのディレクトリ以下に（`node_modules` と `vendor` を除いて）ほかのロックファイルがないときだけ使います。どのプロジェクトか決められない場合は保存しません
 
 送信前に Action が強制する検証ルール:
 
-- `lockfileContent` または `packageJsonContent` のどちらか少なくとも 1 つが必要です
+- `lockfileContent`、`packageJsonContent`、`composerLockContent` のうち少なくとも 1 つが必要です
 - ロックファイルを送る場合、package manager が判明している必要があります。
   `package-manager` は大文字小文字を区別せず、`npm`、`pnpm`、`yarn`、`bun` のいずれかである必要があります。
 - `accepted-vulnerabilities` を指定した場合、ファイルが存在し、内容が JSON 配列である必要があります。各項目はサービス側で検証されます。
@@ -196,6 +210,8 @@ Accept: application/json
 
 - 対応ロックファイルの生内容
 - `package.json` の生内容
+- `composer.lock` と、同じ場所にある `.php-version` の生内容
+- `dockerfile` で指定した Dockerfile の生内容
 - 推定または設定された package manager
 - metadata-check フラグ
 - `accepted-vulnerabilities` で指定したファイルの内容（理由を含む）
@@ -210,6 +226,9 @@ Accept: application/json
 この Action は次の状況で失敗します。
 
 - 設定したロックファイルパスが存在しない
+- `composer-lock` や `dockerfile` に指定したファイルが存在しない、または `composer.lock` かその Dockerfile が空
+- `lockfile` と `composer-lock` の両方に `composer.lock` を指定している
+- `composer.lock` を送ったのに、検査したことがレスポンスから分からない
 - ロックファイルはあるが package manager を判定できない
 - 対応ロックファイルも `package.json` も存在しない
 - API が JSON または非 JSON の body を伴う非成功ステータスを返した
@@ -226,6 +245,11 @@ Accept: application/json
 代表的なエラーメッセージ:
 
 - `PackageScanner: lockfile not found: ...`
+- `PackageScanner: composer.lock not found: ...`
+- `PackageScanner: composer.lock is empty: ...`
+- `PackageScanner: lockfile and composer-lock both name a composer.lock. Set only one of them.`
+- `PackageScanner: dockerfile not found or empty: ...`
+- `PackageScanner: the service did not check composer.lock.`
 - `PackageScanner: could not determine package manager. Set package-manager input (npm, pnpm, yarn, or bun).`
 - `PackageScanner: no lockfile or package.json found. Commit a lockfile or package.json, or set inputs.`
 - `PackageScanner: working-directory must stay within the GitHub workspace.`
@@ -264,6 +288,8 @@ Action は、次の値を提供しうる JSON レスポンスを想定してい�
     "vulnerabilityUncheckedCount": 0
   },
   "unusedAcceptances": [],
+  "ecosystems": ["npm", "composer"],
+  "runtime": [],
   "save": { "status": "saved", "url": "string" }
 }
 ```
@@ -280,6 +306,8 @@ Action における利用方法:
 - `unusedAcceptances` -> workflow の警告と job summary。報告するものがない場合、サービスはこのフィールドを省略します
 - 拒否されたリクエストの `details.issues` -> エラーメッセージ。`options.acceptedVulnerabilities` に関するものだけを使います
 - `save` -> `status` が `saved` のとき `scan-url`。`refused` のときは `code` と `message` をもとにワークフローの警告か notice を出します。`/api/ci/scans` だけが返すフィールドです
+- `ecosystems` -> `composer.lock` が検査されたことの確認。`packages` や検出結果（Composer のものは `ecosystem: "composer"` を持つ）と合わせて、job summary の npm と Composer の表に使います
+- `runtime` -> `status` が `update-required` か `end-of-life` の項目を、workflow の警告と job summary で知らせます
 - `summary.total` -> コンソール要約のみに利用し、正式な Action output には含めない
 
 この Action の利用者は、バックエンドレスポンス全体ではなく、文書化された outputs に依存してください。

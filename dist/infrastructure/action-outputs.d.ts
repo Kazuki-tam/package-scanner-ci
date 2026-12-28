@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { type UnusedAcceptance } from "../domain/accepted-vulnerability.js";
+import { type EcosystemCounts } from "../domain/ecosystem.js";
 import { type VulnerabilitySeverityCounts, type VulnerabilitySeverityThreshold } from "../domain/vulnerability.js";
 export type { UnusedAcceptance } from "../domain/accepted-vulnerability.js";
 export { countVulnerabilitiesAtOrAboveSeverity, countVulnerabilitiesBySeverity, getVulnerabilitySeverity, normalizeVulnerabilitySeverityThreshold, VULNERABILITY_SEVERITY_ORDER, } from "../domain/vulnerability.js";
@@ -25,6 +26,10 @@ export interface CiAnalyzeSuccessResponse {
     packages?: unknown[];
     /** Accepted entries that had no effect. Omitted when there is nothing to report. */
     unusedAcceptances?: unknown[];
+    /** What the scan covers: `npm`, `composer`, or both. */
+    ecosystems?: unknown[];
+    /** The declared versions of Node.js and PHP. Omitted when no file declares one. */
+    runtime?: unknown[];
     summary?: {
         total?: number;
         vulnerabilityCount?: number;
@@ -48,8 +53,12 @@ export interface ParsedCiAnalyzeResult {
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
+    /** Only for a scan that covers Composer. */
+    ecosystemCounts: EcosystemCounts[] | undefined;
+    /** Versions of Node.js and PHP that need an update, described for people. */
+    outdatedRuntimes: string[];
 }
-export declare function writeGitHubStepSummary(summaryPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityUnansweredCount, privatePackageCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }: {
+export declare function writeGitHubStepSummary(summaryPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityUnansweredCount, privatePackageCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, ecosystemCounts, outdatedRuntimes, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }: {
     analysisId: string;
     malwareCount: number;
     vulnerabilityCount: number;
@@ -60,6 +69,8 @@ export declare function writeGitHubStepSummary(summaryPath: string | undefined, 
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
+    ecosystemCounts?: EcosystemCounts[];
+    outdatedRuntimes?: string[];
     failOnMalware: boolean;
     failOnUnchecked: boolean;
     vulnerabilityThreshold: VulnerabilitySeverityThreshold;

@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { countVulnerabilitiesAtOrAboveSeverity, resolveAcceptedVulnerabilitiesInput, resolveLockfileInput, resolvePackageJsonInput, resolveProjectFile, resolveWorkingDirectory, normalizeVulnerabilitySeverityThreshold, parseCiAnalyzeSuccessResponse, writeGitHubOutputs, writeGitHubStepSummary, createRequestFailedMessage, createRequestBody, getApiUrl, parseJsonResponseText, postAnalyzeRequest, } from "../infrastructure/index.js";
+import { countVulnerabilitiesAtOrAboveSeverity, resolveAcceptedVulnerabilitiesInput, resolveComposerInput, resolveDockerfileInput, resolveLockfileDirectory, resolveLockfileInput, resolvePackageJsonInput, resolveProjectFile, resolveWorkingDirectory, normalizeVulnerabilitySeverityThreshold, parseCiAnalyzeSuccessResponse, writeGitHubOutputs, writeGitHubStepSummary, createRequestFailedMessage, createRequestBody, getApiUrl, parseJsonResponseText, postAnalyzeRequest, } from "../infrastructure/index.js";
 import { formatPrivateWarning } from "./format-private-warning.js";
+import { formatRuntimeWarning } from "./format-runtime-warning.js";
 import { formatUncheckedWarning } from "./format-unchecked-warning.js";
 import { formatUnusedAcceptancesWarning } from "./format-unused-acceptances-warning.js";
 import { reportSaveOutcome, scanAndSave } from "./save-to-project.js";
@@ -12,6 +13,7 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
     const readDeps = {
         existsSync: fsModule.existsSync,
         readFileSync: fsModule.readFileSync,
+        readdirSync: fsModule.readdirSync,
         realpathSync: (filePath) => typeof fsModule.realpathSync.native === "function"
             ? fsModule.realpathSync.native(filePath)
             : fsModule.realpathSync(filePath),
@@ -19,14 +21,25 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
     };
     const { content: lockfileContent, manager } = resolveLockfileInput(workingDirectory, env, readDeps);
     const packageJsonContent = resolvePackageJsonInput(workingDirectory, env, readDeps);
+    const composerFiles = resolveComposerInput(workingDirectory, env, readDeps);
+    // Without a file of npm, only the composer.lock tells where the app is.
+    const appDirectories = [
+        ...(lockfileContent || packageJsonContent || !composerFiles
+            ? [resolveLockfileDirectory(workingDirectory, env, pathModule)]
+            : []),
+        ...(composerFiles ? [composerFiles.directory] : []),
+    ];
     const isSaveRequested = env.PACKAGE_SCANNER_SAVE_TO_PROJECT === "true";
     const projectFile = isSaveRequested
-        ? resolveProjectFile(workingDirectory, pathModule.resolve(env.GITHUB_WORKSPACE || cwd), env, readDeps)
+        ? resolveProjectFile(appDirectories, pathModule.resolve(env.GITHUB_WORKSPACE || cwd), readDeps)
         : undefined;
     const requestBody = createRequestBody({
         lockfileContent,
         manager,
         packageJsonContent,
+        composerLockContent: composerFiles?.composerLockContent,
+        phpVersionContent: composerFiles?.phpVersionContent,
+        dockerfileContent: resolveDockerfileInput(workingDirectory, env, readDeps),
         enableMetadataCheck: env.PACKAGE_SCANNER_ENABLE_METADATA_CHECK === "true",
         acceptedVulnerabilities: resolveAcceptedVulnerabilitiesInput(workingDirectory, env, readDeps),
         privateScopes: projectFile?.privateScopes,
@@ -37,6 +50,7 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
             fetchImpl,
             body: requestBody,
             project: projectFile?.project,
+            projectProblem: projectFile?.problem,
             timeoutMs: requestTimeoutMs,
             writeStdout,
         })
@@ -48,6 +62,9 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
     }
     const result = parseJsonResponseText(response.text);
     const parsed = parseCiAnalyzeSuccessResponse(result);
+    if (composerFiles && !parsed.ecosystemCounts) {
+        throw new Error("PackageScanner: the service did not check composer.lock.");
+    }
     const scanUrl = savedResponse ? reportSaveOutcome(result, writeStdout) : undefined;
     const failOnMalware = env.PACKAGE_SCANNER_FAIL_ON_MALWARE !== "false";
     const failOnUnchecked = env.PACKAGE_SCANNER_FAIL_ON_UNCHECKED_VULNERABILITIES === "true";
@@ -69,6 +86,8 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
         privatePackageCount: parsed.privatePackageNames.length,
         unusedAcceptances: parsed.unusedAcceptances,
         totalPackages: parsed.totalPackages,
+        ecosystemCounts: parsed.ecosystemCounts,
+        outdatedRuntimes: parsed.outdatedRuntimes,
         failOnMalware,
         failOnUnchecked,
         vulnerabilityThreshold,
@@ -82,6 +101,9 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
     }
     if (parsed.unusedAcceptances.length > 0) {
         writeStdout(formatUnusedAcceptancesWarning(parsed.unusedAcceptances));
+    }
+    if (parsed.outdatedRuntimes.length > 0) {
+        writeStdout(formatRuntimeWarning(parsed.outdatedRuntimes));
     }
     if (failOnMalware && parsed.malwareCount > 0) {
         throw new Error(`PackageScanner: malicious packages detected: ${parsed.malwareCount}`);

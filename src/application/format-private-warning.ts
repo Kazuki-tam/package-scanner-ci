@@ -7,8 +7,12 @@ import { toSafeWorkflowCommandText } from "../infrastructure/safe-text.js";
  * every scope that did so is listed, and none that only draws the eye away from it.
  */
 export function formatPrivateWarning(packageNames: string[], privateScopes: string[]): string {
-  const skipped = new Set(packageNames.map((name) => name.split("/")[0].toLowerCase()));
-  const scopes = privateScopes.filter((scope) => skipped.has(scope.toLowerCase()));
+  // "@acme" stands for the packages "@acme/..." of npm and "acme/..." of Composer.
+  const toKey = (scope: string) => scope.replace(/^@/, "").toLowerCase();
+  const skipped = new Set(
+    packageNames.filter((name) => name.includes("/")).map((name) => toKey(name.split("/")[0])),
+  );
+  const scopes = privateScopes.filter((scope) => skipped.has(toKey(scope)));
   const source =
     scopes.length > 0
       ? ` ${PROJECT_FILE} names these scopes as private: ${scopes.map(toSafeWorkflowCommandText).join(", ")}.`

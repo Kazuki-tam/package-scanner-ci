@@ -9,6 +9,8 @@ on:
       - "pnpm-lock.yml"
       - "yarn.lock"
       - "bun.lock"
+      - "composer.lock"
+      - ".php-version"
       - ".github/accepted-vulnerabilities.json"
   push:
     branches:

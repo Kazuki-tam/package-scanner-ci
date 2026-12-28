@@ -22,6 +22,8 @@ export interface SaveScanOptions {
   fetchImpl: typeof fetch;
   body: Record<string, unknown>;
   project: string | undefined;
+  /** Why there is no project, when it is not that no file names one. */
+  projectProblem?: string;
   timeoutMs?: number;
   writeStdout: (message: string) => void;
 }
@@ -40,6 +42,7 @@ export async function scanAndSave({
   fetchImpl,
   body,
   project,
+  projectProblem,
   timeoutMs,
   writeStdout,
 }: SaveScanOptions): Promise<AnalyzeResponse | undefined> {
@@ -55,7 +58,8 @@ export async function scanAndSave({
   if (!project) {
     writeStdout(
       formatNotSavedWarning(
-        `${PROJECT_FILE} next to the lockfile, or in a directory above, must name it as "project": "team-id/project-id". The page of the project shows the file. A download can lose the dot at the start of its name.`,
+        projectProblem ??
+          `${PROJECT_FILE} next to the lockfile, or in a directory above, must name it as "project": "team-id/project-id". The page of the project shows the file. A download can lose the dot at the start of its name.`,
       ),
     );
     return undefined;

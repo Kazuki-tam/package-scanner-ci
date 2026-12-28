@@ -30,8 +30,8 @@ function toRequestError(error, timeoutMs) {
     }
     return undefined;
 }
-export function createRequestBody({ lockfileContent, manager, packageJsonContent, enableMetadataCheck = false, acceptedVulnerabilities = [], privateScopes = [], }) {
-    if (!lockfileContent && !packageJsonContent) {
+export function createRequestBody({ lockfileContent, manager, packageJsonContent, composerLockContent, phpVersionContent, dockerfileContent, enableMetadataCheck = false, acceptedVulnerabilities = [], privateScopes = [], }) {
+    if (!lockfileContent && !packageJsonContent && !composerLockContent) {
         throw new Error("PackageScanner: no lockfile or package.json found. Commit a lockfile or package.json, or set inputs.");
     }
     const normalizedManager = normalizePackageManager(manager);
@@ -48,6 +48,15 @@ export function createRequestBody({ lockfileContent, manager, packageJsonContent
     }
     if (packageJsonContent) {
         body.packageJsonContent = packageJsonContent;
+    }
+    if (composerLockContent) {
+        body.composerLockContent = composerLockContent;
+    }
+    if (phpVersionContent) {
+        body.phpVersionContent = phpVersionContent;
+    }
+    if (dockerfileContent) {
+        body.dockerfileContent = dockerfileContent;
     }
     const options = {
         ...(enableMetadataCheck ? { enableMetadataCheck: true } : {}),

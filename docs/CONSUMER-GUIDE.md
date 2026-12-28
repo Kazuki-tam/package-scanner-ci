@@ -24,6 +24,7 @@ Supported lockfiles:
 - `pnpm-lock.yml`
 - `yarn.lock`
 - `bun.lock`
+- `composer.lock` (PHP)
 
 ## Before You Add It
 
@@ -52,6 +53,8 @@ on:
       - "pnpm-lock.yml"
       - "yarn.lock"
       - "bun.lock"
+      - "composer.lock"
+      - ".php-version"
 
 permissions:
   contents: read
@@ -71,6 +74,7 @@ jobs:
 By default, the Action:
 
 - auto-detects a supported lockfile under the repository root
+- reads the `composer.lock` next to it, or alone, when it exists
 - reads `package.json` when it exists
 - fails when malware is found
 - fails when a vulnerability with severity `high` or `critical` is found
@@ -104,6 +108,55 @@ Use this when auto-detection is not enough or when you want to be explicit:
     working-directory: "."
     lockfile: "pnpm-lock.yaml"
 ```
+
+### Scan a PHP Project
+
+A `composer.lock` needs no setting when it is in the repository root or in
+`working-directory`. When the project has a lockfile of npm too, such as one with
+Laravel, both are checked in one step and make one result: the counts, the failure
+of the step, and a scan saved to a project cover both. The job summary also counts
+them apart.
+
+Name the files when they are in different directories:
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    lockfile: "frontend/package-lock.json"
+    package-json: "frontend/package.json"
+    composer-lock: "backend/composer.lock"
+```
+
+To scan only the PHP packages, set `lockfile` to the `composer.lock`. The action
+then leaves out the files of npm:
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    lockfile: "composer.lock"
+```
+
+The packages of Composer are checked for known malware and vulnerabilities. The
+metadata check is for npm only.
+
+### Check the Version of PHP or Node.js
+
+The action warns when the declared version of PHP or Node.js needs an update. It
+does not fail the step. The version of PHP comes from the `.php-version` next to
+`composer.lock`, and the one of Node.js from `package.json`. To check the base
+images of a Dockerfile as well, name it:
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    dockerfile: "Dockerfile"
+```
+
+The Dockerfile is sent to PackageScanner. Check first that it holds no secrets, for
+example in `ENV` or `ARG`.
 
 ### Override the Package Manager
 
@@ -152,7 +205,8 @@ If you want the scan to report malware without blocking the workflow, set:
 If the vulnerability database does not respond, PackageScanner cannot tell
 whether the affected packages have vulnerabilities. They are not counted in
 `vulnerability-count`, so `vulnerability-count: 0` alone does not mean the scan
-is clean. The action writes a warning to the workflow run and the job summary,
+is clean. The same goes for a package whose version is no published release, such
+as `dev-main` of Composer. The action writes a warning to the workflow run and the job summary,
 and sets `vulnerability-unchecked-count`. Malware checks are not affected.
 
 The step still passes by default, so that a database outage does not stop your
@@ -187,7 +241,7 @@ it does not fail every run:
 | Field     | Required | Description                                                                                                     |
 | --------- | -------- | --------------------------------------------------------------------------------------------------------------- |
 | `id`      | Yes      | Advisory ID, or an alias such as a CVE ID. Case-insensitive. IDs that start with `MAL-` (malware) are rejected. |
-| `package` | No       | Package name. If omitted, the entry applies to every package.                                                   |
+| `package` | No       | Package name, for Composer as `vendor/name`. If omitted, the entry applies to every package.                    |
 | `reason`  | Yes      | Why the vulnerability is accepted, in 1 to 300 characters.                                                      |
 | `expires` | Yes      | Last day the entry is valid, as `YYYY-MM-DD`. It applies until the end of that day in UTC.                      |
 
@@ -264,8 +318,11 @@ where the team sees what changed since the scan before.
    }
    ```
 
-   The action uses the nearest file, from the directory of the lockfile up to the
-   root of the repository. In a monorepo, each package can have its own.
+   Put it next to the lockfile. An app with npm and Composer has one project, and
+   one file. In a monorepo, each app needs its own. A file in a directory above is
+   used only when no other app has a lockfile in that directory or below it, because
+   the action could not tell which app it is for. It then warns, and does not save
+   the scan. Lockfiles in `node_modules` and `vendor` do not count.
 
 3. Give the job the permission `id-token: write`, and set `save-to-project`:
 
@@ -308,7 +365,9 @@ Good to know:
 - A scan that cannot be saved only causes a warning, and the result of the scan
   decides whether the step passes.
 - `privateScopes` in the file lists scopes such as `@acme`, whose package names
-  the service sends to no one else. These packages count as not checked, so do
+  the service sends to no one else. For Composer, `@acme` stands for the packages
+  whose names start with `acme/`. The scopes of every file from the directory of the
+  lockfile up to the root of the repository count. These packages count as not checked, so do
   not combine them with `fail-on-unchecked-vulnerabilities`. The step fails when
   the file is not valid JSON or a scope is not valid, because these names would
   otherwise be sent.
@@ -439,6 +498,8 @@ When it runs, it may send:
 
 - the raw contents of a supported lockfile
 - the raw contents of `package.json`
+- the raw contents of `composer.lock`, and of the `.php-version` next to it
+- the raw contents of the Dockerfile that `dockerfile` names
 - the inferred or configured package manager
 - the metadata-check flag
 - the contents of the `accepted-vulnerabilities` file, including the reasons
@@ -457,8 +518,8 @@ If the Action reports that no lockfile or `package.json` was found:
 
 - confirm `actions/checkout` ran before the scan step
 - confirm your files exist in the checked-out workspace
-- set `working-directory`, `lockfile`, or `package-json` explicitly if your
-  files are not at the repository root
+- set `working-directory`, `lockfile`, `composer-lock`, or `package-json`
+  explicitly if your files are not at the repository root
 
 ### The package manager could not be determined
 

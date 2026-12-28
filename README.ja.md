@@ -2,8 +2,8 @@
 
 英語版: [README.md](README.md)
 
-リポジトリ内の対応ロックファイルおよび `package.json` を
-PackageScanner CI API に送信するための GitHub Action です。
+リポジトリの npm と Composer（PHP）の依存関係に、既知のマルウェアや脆弱性がないかを、
+PackageScanner CI API で調べる GitHub Action です。
 
 ホスト版 PackageScanner サービスは
 `https://www.package-scanner.dev` で提供されており、製品概要は
@@ -11,10 +11,10 @@ PackageScanner CI API に送信するための GitHub Action です。
 
 ## この Action が行うこと
 
-- チェックアウト済みワークスペースから `package.json` と対応ロックファイルを読み取ります
+- チェックアウト済みワークスペースから `package.json`、npm・pnpm・Yarn・Bun の対応ロックファイル、`composer.lock` を読み取ります
 - それらの生データを `POST https://www.package-scanner.dev/api/ci/analyze` に送信します
 - `analysis-id`、`malware-count`、`vulnerability-count`、および重大度別の脆弱性件数を出力します
-- 脆弱性を確認できなかったパッケージがあるときに警告を出します
+- 脆弱性を確認できなかったパッケージがあるときと、指定されている PHP や Node.js のバージョンに更新が必要なときに警告を出します
 - 理由と期限を付けて受け入れた脆弱性では、step を失敗させないようにできます
 - デフォルトでは、マルウェアまたは `high` / `critical` の脆弱性が見つかったときに step を失敗させます
 
@@ -61,20 +61,33 @@ jobs:
 より完全なワークフロー例は `examples/consumer-workflow.yml` にあります。
 セットアップ手順を順番に確認したい場合は `docs/CONSUMER-GUIDE.ja.md` を参照してください。
 
+### PHP のプロジェクト
+
+npm のロックファイルと同じ場所か、`working-directory` にある `composer.lock` は、設定なしで見つかります。Laravel のように両方を使うプロジェクトも、1つの step で調べ、結果は1つにまとまります。
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+```
+
+ロックファイルが別々のディレクトリにある場合と、`composer.lock` だけを調べる場合は、[PHP のプロジェクトをスキャンする](docs/CONSUMER-GUIDE.ja.md#php-のプロジェクトをスキャンする)を参照してください。
+
 ## Inputs
 
-| Input                               | 説明                                                                                                                                                                                |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `working-directory`                 | ロックファイルと `package.json` を解決する基準ディレクトリです。デフォルトは `.` です。                                                                                             |
-| `lockfile`                          | `working-directory` からの相対パスで指定する任意のロックファイルです。未指定時は `package-lock.json`、`pnpm-lock.yaml`、`pnpm-lock.yml`、`yarn.lock`、`bun.lock` を自動検出します。 |
-| `package-json`                      | `working-directory` からの相対パスで指定する任意の `package.json` です。ファイルが存在する場合はデフォルトで `package.json` を読みます。                                            |
-| `package-manager`                   | ロックファイル名から判定できない場合に `npm`、`pnpm`、`yarn`、`bun` を明示指定します。                                                                                              |
-| `fail-on-malware`                   | マルウェアが見つかっても step を成功扱いにしたい場合は `false` を指定します。デフォルトは `true` です。                                                                             |
-| `fail-on-vulnerability-severity`    | step を失敗させる最小の脆弱性重大度です。`off`、`low`、`moderate`、`high`、`critical` を指定でき、デフォルトは `high` です。                                                        |
-| `fail-on-unchecked-vulnerabilities` | 脆弱性を確認できなかったパッケージがあるときに step を失敗させたい場合は `true` を指定します。デフォルトは `false` で、警告だけを出します。                                         |
-| `accepted-vulnerabilities`          | 受け入れた脆弱性の一覧を書いた JSON ファイルを、`working-directory` からの相対パスで指定します（任意）。受け入れた脆弱性は報告されますが、step は失敗しません。                     |
-| `enable-metadata-check`             | npm メタデータの追加チェックを含める場合は `true` を指定します。`package.json` が必要です。デフォルトは `false` です。                                                              |
-| `save-to-project`                   | `true` を指定すると、PackageScanner のチームのプロジェクトに[結果を保存](#プロジェクトへの保存)します。デフォルトは `false` です。                                                  |
+| Input                               | 説明                                                                                                                                                                                                                                          |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `working-directory`                 | ロックファイルと `package.json` を解決する基準ディレクトリです。デフォルトは `.` です。                                                                                                                                                       |
+| `lockfile`                          | `working-directory` からの相対パスで指定する任意のロックファイルです。未指定時は `package-lock.json`、`pnpm-lock.yaml`、`pnpm-lock.yml`、`yarn.lock`、`bun.lock` を自動検出します。`composer.lock` を指定すると、そのファイルだけを調べます。 |
+| `package-json`                      | `working-directory` からの相対パスで指定する任意の `package.json` です。ファイルが存在する場合はデフォルトで `package.json` を読みます。                                                                                                      |
+| `composer-lock`                     | `working-directory` からの相対パスで指定する任意の `composer.lock` です。未指定時は、ロックファイルと同じ場所か `working-directory` にあれば読みます。                                                                                        |
+| `dockerfile`                        | `working-directory` からの相対パスで指定する任意の Dockerfile です。ベースイメージの PHP と Node.js のバージョンを調べます。指定しなければ送信しません。                                                                                      |
+| `package-manager`                   | ロックファイル名から判定できない場合に `npm`、`pnpm`、`yarn`、`bun` を明示指定します。                                                                                                                                                        |
+| `fail-on-malware`                   | マルウェアが見つかっても step を成功扱いにしたい場合は `false` を指定します。デフォルトは `true` です。                                                                                                                                       |
+| `fail-on-vulnerability-severity`    | step を失敗させる最小の脆弱性重大度です。`off`、`low`、`moderate`、`high`、`critical` を指定でき、デフォルトは `high` です。                                                                                                                  |
+| `fail-on-unchecked-vulnerabilities` | 脆弱性を確認できなかったパッケージがあるときに step を失敗させたい場合は `true` を指定します。デフォルトは `false` で、警告だけを出します。                                                                                                   |
+| `accepted-vulnerabilities`          | 受け入れた脆弱性の一覧を書いた JSON ファイルを、`working-directory` からの相対パスで指定します（任意）。受け入れた脆弱性は報告されますが、step は失敗しません。                                                                               |
+| `enable-metadata-check`             | npm メタデータの追加チェックを含める場合は `true` を指定します。`package.json` が必要です。デフォルトは `false` です。                                                                                                                        |
+| `save-to-project`                   | `true` を指定すると、PackageScanner のチームのプロジェクトに[結果を保存](#プロジェクトへの保存)します。デフォルトは `false` です。                                                                                                            |
 
 ## Outputs
 
@@ -134,6 +147,8 @@ PR コメントに使う例:
 - マルウェア検出結果が存在する
 - `high` または `critical` の脆弱性が 1 件以上存在する
 
+npm と Composer のパッケージを区別せずに数えます。
+
 脆弱性による失敗条件は `fail-on-vulnerability-severity` で調整できます。
 
 - `off`: 脆弱性では失敗させない
@@ -142,13 +157,20 @@ PR コメントに使う例:
 - `high`: `high` または `critical` で失敗させる
 - `critical`: `critical` のみで失敗させる
 
-### Node.js とパッケージマネージャー
+### PHP、Node.js、パッケージマネージャー
 
-この Action が報告するのは、npm パッケージの結果だけです。PackageScanner のサービスは、`package.json` が指定する Node.js とパッケージマネージャー（npm、pnpm、Yarn 1、Bun）のバージョンも調べますが、この Action は結果を表示せず、バージョンが古くても step は失敗しません。確認するには、[アップロード画面](https://www.package-scanner.dev/ja/upload)か [MCP](https://www.package-scanner.dev/ja/guide/mcp) でスキャンしてください。
+指定されている PHP や Node.js のバージョンにセキュリティ修正が入っていないときと、サポートが終了しているときは、警告を出します。step は失敗しません。判定できなかったバージョンには、警告を出しません。バージョンは次のファイルから読み取ります。
+
+- PHP: `composer.lock` と同じ場所にある `.php-version` と、`dockerfile` で指定した Dockerfile のベースイメージ。`composer.lock` にある `^8.2` のような範囲は、プロジェクトが対応するバージョンで、実際に動くバージョンではありません
+- Node.js: `package.json` と、同じ Dockerfile
+
+Dockerfile は PackageScanner に送信されます。`ENV` や `ARG` などに秘密の情報がないことを確かめてから、`dockerfile` を指定してください。指定しなければ送信しません。
+
+PackageScanner のサービスは、パッケージマネージャー（npm、pnpm、Yarn 1、Bun）自体のバージョンも調べますが、この Action は結果を表示しません。確認するには、[アップロード画面](https://www.package-scanner.dev/ja/upload)か [MCP](https://www.package-scanner.dev/ja/guide/mcp) でスキャンしてください。
 
 ### 脆弱性を確認できなかったパッケージ
 
-脆弱性データベースが応答しない場合、対象パッケージに脆弱性があるかどうかは判定できません。これらは `vulnerability-count` に含まれないため、`vulnerability-count` が `0` でも問題なしとは限りません。Action は workflow の実行結果と job summary に警告を出し、件数を `vulnerability-unchecked-count` に出力します。マルウェアの確認には影響しません。
+脆弱性データベースが応答しない場合、対象パッケージに脆弱性があるかどうかは判定できません。Composer の `dev-main` のように、公開されたリリースではないバージョンも同じです。これらは `vulnerability-count` に含まれないため、`vulnerability-count` が `0` でも問題なしとは限りません。Action は workflow の実行結果と job summary に警告を出し、件数を `vulnerability-unchecked-count` に出力します。マルウェアの確認には影響しません。
 
 データベースの障害で CI が止まらないように、デフォルトでは step は成功します。失敗させたい場合は `fail-on-unchecked-vulnerabilities: "true"` を指定してください。
 
@@ -185,7 +207,7 @@ pull request では、その pull request に含まれる一覧が使われま�
 ブランチのスキャン結果を、PackageScanner のチームのプロジェクトにためられます。
 
 1. プロジェクトの画面で、リポジトリとブランチを連携します。
-2. 画面に表示される `.package-scanner.json` を、ロックファイルと同じ場所か、それより上のディレクトリにコミットします。秘密の情報は含みません。
+2. 画面に表示される `.package-scanner.json` を、ロックファイルと同じ場所にコミットします。秘密の情報は含みません。上のディレクトリに置いた場合は、そのディレクトリ以下にほかのアプリのロックファイルがないときだけ使います。
 3. ジョブに `id-token: write` の権限を与え、`save-to-project` を指定します。
 
 ```yaml
@@ -231,6 +253,8 @@ Secrets の登録は要りません。GitHub が実行ごとに発行する署�
 
 - 対応ロックファイルの生内容
 - `package.json` の生内容
+- `composer.lock` と、同じ場所にある `.php-version` の生内容
+- `dockerfile` で指定した Dockerfile の生内容
 - 推定または設定されたパッケージマネージャ
 - `enable-metadata-check` フラグ
 - `accepted-vulnerabilities` で指定したファイルの内容（理由を含む）
@@ -238,7 +262,7 @@ Secrets の登録は要りません。GitHub が実行ごとに発行する署�
 
 この Action は常に `https://www.package-scanner.dev` 上のホスト版 PackageScanner サービスへデータを送信します。
 
-安全のため、`working-directory`、`lockfile`、`package-json`、`accepted-vulnerabilities` はチェックアウト済み GitHub workspace 内に解決されなければなりません。絶対パスや workspace 外へのパストラバーサルは拒否されます。
+安全のため、`working-directory`、`lockfile`、`package-json`、`composer-lock`、`dockerfile`、`accepted-vulnerabilities` はチェックアウト済み GitHub workspace 内に解決されなければなりません。絶対パスや workspace 外へのパストラバーサルは拒否されます。
 
 ## 要件
 

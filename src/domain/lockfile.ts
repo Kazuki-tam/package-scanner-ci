@@ -38,6 +38,14 @@ export const LOCKFILE_CANDIDATES: ReadonlyArray<readonly [string, PackageManager
   ["bun.lock", "bun"],
 ];
 
+/** Has a field of its own in the request, so that it can go along with a lockfile of npm. */
+export const COMPOSER_LOCKFILE = "composer.lock";
+
+/** Whether the file is the lockfile of an app, on its own or next to others. */
+export function isLockfileName(fileName: string): boolean {
+  return fileName === COMPOSER_LOCKFILE || inferManagerFromFilename(fileName) !== "";
+}
+
 /** Alias for {@link LOCKFILE_CANDIDATES} (same array). */
 export const LOCKFILE_DETECTION_ORDER = LOCKFILE_CANDIDATES;
 
