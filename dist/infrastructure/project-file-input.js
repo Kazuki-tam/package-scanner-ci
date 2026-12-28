@@ -1,0 +1,90 @@
+import fs from "node:fs";
+import path from "node:path";
+import { isLockfileName } from "../domain/lockfile.js";
+import { parseProjectFile, PROJECT_FILE } from "../domain/project-file.js";
+import { readFileIfExists } from "./action-inputs.js";
+import { defaultRealpathSync, isPathInside, resolveWorkspaceScopedPath, tryRealpathSync, } from "./workspace-paths.js";
+/**
+ * Reads the project files that hold for an app, from the directories of its lockfiles up to the
+ * workspace. The nearest one names the project, and the private scopes of all of them count.
+ */
+export function resolveProjectFile(appDirectories, workspace, { existsSync = fs.existsSync, readFileSync = fs.readFileSync, readdirSync = fs.readdirSync, realpathSync = defaultRealpathSync, pathModule = path, } = {}) {
+    // The working directory is a real path, so the workspace has to be one to compare them.
+    const root = tryRealpathSync(workspace, realpathSync) || workspace;
+    const read = (directory) => {
+        const relativePath = pathModule.join(pathModule.relative(root, directory), PROJECT_FILE);
+        const filePath = resolveWorkspaceScopedPath(root, relativePath, PROJECT_FILE, {
+            existsSync,
+            realpathSync,
+            pathModule,
+        });
+        const content = readFileIfExists(filePath, { existsSync, readFileSync });
+        return content === undefined ? undefined : parseProjectFile(content);
+    };
+    const fileChains = [...new Set(appDirectories)].map((appDirectory) => listDirectoriesUpTo(root, appDirectory, pathModule).flatMap((directory) => {
+        const file = read(directory);
+        return file ? [{ directory, ...file }] : [];
+    }));
+    const scopes = [...new Set(fileChains.flat().flatMap(({ privateScopes }) => privateScopes))];
+    const nearest = fileChains.flatMap((files) => files.slice(0, 1));
+    const projects = new Set(nearest.map(({ project }) => project));
+    if (projects.size > 1) {
+        return {
+            project: undefined,
+            privateScopes: scopes,
+            problem: `The ${PROJECT_FILE} files for the two lockfiles do not name the same project.`,
+        };
+    }
+    for (const { directory } of nearest) {
+        // A file next to a lockfile is about that app. One above can be meant for any app below it.
+        const other = appDirectories.includes(directory)
+            ? undefined
+            : findOtherLockfile(directory, appDirectories, readdirSync, pathModule);
+        if (other) {
+            return {
+                project: undefined,
+                privateScopes: scopes,
+                problem: `${pathModule.join(pathModule.relative(root, directory), PROJECT_FILE)} does not tell which app it is for, because there is another one with ${pathModule.relative(root, other)}. Put a ${PROJECT_FILE} next to the lockfile of each app.`,
+            };
+        }
+    }
+    return { project: [...projects][0], privateScopes: scopes };
+}
+/** From the directory itself up to the root. Empty when it is not inside of the root. */
+function listDirectoriesUpTo(root, directory, pathModule) {
+    const directories = [];
+    for (let current = directory; isPathInside(root, current, pathModule); current = pathModule.dirname(current)) {
+        directories.push(current);
+        if (current === pathModule.dirname(current)) {
+            break;
+        }
+    }
+    return directories;
+}
+/** Hold the lockfiles of packages, which are no apps of the repository. */
+const SKIPPED_DIRECTORIES = new Set([".git", "node_modules", "vendor"]);
+/** Finds a lockfile in the directory or below it that is not one of the app. */
+function findOtherLockfile(directory, appDirectories, readdirSync, pathModule) {
+    const pending = [directory];
+    for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
+        let entries;
+        try {
+            entries = readdirSync(current, { withFileTypes: true });
+        }
+        catch {
+            continue;
+        }
+        for (const entry of entries) {
+            if (entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name)) {
+                pending.push(pathModule.join(current, entry.name));
+            }
+            else if (entry.isFile() &&
+                isLockfileName(entry.name) &&
+                !appDirectories.includes(current)) {
+                return pathModule.join(current, entry.name);
+            }
+        }
+    }
+    return undefined;
+}
+//# sourceMappingURL=project-file-input.js.map

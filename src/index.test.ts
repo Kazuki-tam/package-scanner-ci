@@ -427,6 +427,8 @@ describe("package-scanner action helper", () => {
       vulnerabilityAcceptedCount: 0,
       unusedAcceptances: [],
       totalPackages: 4,
+      ecosystemCounts: undefined,
+      outdatedRuntimes: [],
     });
     expect(fsModule.writes).toEqual([
       { path: "/tmp/github-output.txt", value: "analysis-id=an_test123\n" },
@@ -1046,7 +1048,7 @@ describe("package-scanner action helper", () => {
 
       expect(result?.vulnerabilityUncheckedCount).toBe(3);
       expect(stdout).toEqual([
-        "::warning title=PackageScanner::Vulnerabilities could not be checked for 3 of 12 packages because the vulnerability database did not respond. Re-run the scan before treating them as clean.",
+        "::warning title=PackageScanner::Vulnerabilities could not be checked for 3 of 12 packages, because the vulnerability database did not respond or their exact release is not known, as for a branch. Re-run the scan, and do not treat them as clean when they are still listed.",
       ]);
       expect(writes).toContainEqual({
         path: "/tmp/github-output.txt",
@@ -1054,7 +1056,7 @@ describe("package-scanner action helper", () => {
       });
       const summary = writes.find((write) => write.path === "/tmp/step-summary.md")?.value;
       expect(summary).toContain(
-        "| Vulnerabilities not checked | 3 |\n| Vulnerabilities accepted | 0 |\n\n> [!WARNING]\n> The",
+        "| Vulnerabilities not checked | 3 |\n| Vulnerabilities accepted | 0 |\n\n> [!WARNING]\n> Vulnerabilities could not be checked for 3 packages",
       );
       expect(summary).toContain("unchecked packages disabled.");
     });
@@ -1093,7 +1095,7 @@ describe("package-scanner action helper", () => {
     });
 
     it("omits the total from the warning when the response has none", () => {
-      expect(formatUncheckedWarning(3, null)).toContain("checked for 3 packages because");
+      expect(formatUncheckedWarning(3, null)).toContain("checked for 3 packages, because");
     });
   });
 });

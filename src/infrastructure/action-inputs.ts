@@ -2,77 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
+  COMPOSER_LOCKFILE,
   detectLockfile,
   inferManagerFromFilename,
   normalizePackageManager,
 } from "../domain/lockfile.js";
-import { parseProjectFile, PROJECT_FILE, type ProjectFile } from "../domain/project-file.js";
 import type { PathFsDeps } from "../support/fs-deps.js";
-
-function defaultRealpathSync(filePath: fs.PathLike): string {
-  return typeof fs.realpathSync.native === "function"
-    ? fs.realpathSync.native(filePath)
-    : fs.realpathSync(filePath);
-}
-
-function tryRealpathSync(
-  filePath: fs.PathLike,
-  realpathSync: (filePath: fs.PathLike) => string,
-): string | undefined {
-  try {
-    return realpathSync(filePath);
-  } catch {
-    return undefined;
-  }
-}
-
-function isPathInside(basePath: string, candidatePath: string, pathModule: typeof path): boolean {
-  const relativePath = pathModule.relative(basePath, candidatePath);
-  return (
-    relativePath === "" || (!relativePath.startsWith("..") && !pathModule.isAbsolute(relativePath))
-  );
-}
-
-function assertPathInside(
-  basePath: string,
-  candidatePath: string,
-  label: string,
-  pathModule: typeof path,
-): void {
-  if (!isPathInside(basePath, candidatePath, pathModule)) {
-    throw new Error(`PackageScanner: ${label} must stay within the GitHub workspace.`);
-  }
-}
-
-function resolveWorkspaceScopedPath(
-  basePath: string,
-  inputPath: string,
-  label: string,
-  {
-    existsSync = fs.existsSync,
-    realpathSync = defaultRealpathSync,
-    pathModule = path,
-  }: Pick<PathFsDeps, "existsSync" | "realpathSync" | "pathModule"> = {},
-): string {
-  if (pathModule.isAbsolute(inputPath)) {
-    throw new Error(
-      `PackageScanner: ${label} must be a relative path within the GitHub workspace.`,
-    );
-  }
-
-  const candidatePath = pathModule.resolve(basePath, inputPath);
-  assertPathInside(basePath, candidatePath, label, pathModule);
-
-  if (!existsSync(candidatePath)) {
-    return candidatePath;
-  }
-
-  const realBasePath = tryRealpathSync(basePath, realpathSync) || basePath;
-  const realCandidatePath = tryRealpathSync(candidatePath, realpathSync) || candidatePath;
-
-  assertPathInside(realBasePath, realCandidatePath, label, pathModule);
-  return realCandidatePath;
-}
+import { defaultRealpathSync, resolveWorkspaceScopedPath } from "./workspace-paths.js";
 
 export function getTrimmedEnv(env: NodeJS.ProcessEnv, name: string): string {
   return (env[name] || "").trim();
@@ -88,12 +24,19 @@ export function readFileIfExists(
   return readFileSync(filePath, "utf8");
 }
 
+/** Whether `lockfile` names a composer.lock. The scan is then about PHP only. */
+function isComposerOnly(env: NodeJS.ProcessEnv, pathModule: typeof path): boolean {
+  const lockfileInput = getTrimmedEnv(env, "PACKAGE_SCANNER_LOCKFILE");
+  return pathModule.basename(lockfileInput).toLowerCase() === COMPOSER_LOCKFILE;
+}
+
 export interface ResolveLockfileInputResult {
   content: string | undefined;
   /** Resolved manager (env override, auto-detect, or inferred from filename). */
   manager: string | undefined;
 }
 
+/** Reads the lockfile of npm, pnpm, Yarn, or Bun. */
 export function resolveLockfileInput(
   dir: string,
   env: NodeJS.ProcessEnv,
@@ -104,6 +47,10 @@ export function resolveLockfileInput(
     pathModule = path,
   }: PathFsDeps = {},
 ): ResolveLockfileInputResult {
+  if (isComposerOnly(env, pathModule)) {
+    return { content: undefined, manager: undefined };
+  }
+
   const lockfileInput = getTrimmedEnv(env, "PACKAGE_SCANNER_LOCKFILE");
   const managerInput = normalizePackageManager(
     getTrimmedEnv(env, "PACKAGE_SCANNER_PACKAGE_MANAGER"),
@@ -138,6 +85,100 @@ export function resolveLockfileInput(
   };
 }
 
+export interface ComposerFiles {
+  composerLockContent: string;
+  /** From the .php-version next to the composer.lock. */
+  phpVersionContent: string | undefined;
+  /** The directory of the composer.lock. */
+  directory: string;
+}
+
+/**
+ * Reads the composer.lock that an input names, or else the one next to the lockfile of npm, so that
+ * a project with both is checked as a whole. Returns undefined when there is none.
+ */
+export function resolveComposerInput(
+  dir: string,
+  env: NodeJS.ProcessEnv,
+  {
+    existsSync = fs.existsSync,
+    readFileSync = fs.readFileSync,
+    realpathSync = defaultRealpathSync,
+    pathModule = path,
+  }: PathFsDeps = {},
+): ComposerFiles | undefined {
+  const composerInput = getTrimmedEnv(env, "PACKAGE_SCANNER_COMPOSER_LOCK");
+  const lockfileInput = getTrimmedEnv(env, "PACKAGE_SCANNER_LOCKFILE");
+  const isLockfileComposer = isComposerOnly(env, pathModule);
+
+  if (composerInput && isLockfileComposer) {
+    throw new Error(
+      "PackageScanner: lockfile and composer-lock both name a composer.lock. Set only one of them.",
+    );
+  }
+
+  const namedPath = composerInput || (isLockfileComposer ? lockfileInput : "");
+  const relativePath =
+    namedPath || pathModule.join(pathModule.dirname(lockfileInput), COMPOSER_LOCKFILE);
+  const label = isLockfileComposer ? "lockfile path" : "composer-lock path";
+  const read = (filePath: string) =>
+    readFileIfExists(
+      resolveWorkspaceScopedPath(dir, filePath, label, { existsSync, realpathSync, pathModule }),
+      { existsSync, readFileSync },
+    );
+  const composerLockContent = read(relativePath);
+  const absolutePath = pathModule.resolve(dir, relativePath);
+
+  if (composerLockContent === undefined) {
+    if (namedPath) {
+      throw new Error(`PackageScanner: composer.lock not found: ${absolutePath}`);
+    }
+    return undefined;
+  }
+  if (!composerLockContent.trim()) {
+    throw new Error(`PackageScanner: composer.lock is empty: ${absolutePath}`);
+  }
+
+  const phpVersion = read(pathModule.join(pathModule.dirname(relativePath), ".php-version"));
+
+  return {
+    composerLockContent,
+    // The service refuses a request with an empty file.
+    phpVersionContent: phpVersion?.trim() ? phpVersion : undefined,
+    directory: pathModule.dirname(absolutePath),
+  };
+}
+
+/** Never looked for, because a Dockerfile can hold secrets. */
+export function resolveDockerfileInput(
+  dir: string,
+  env: NodeJS.ProcessEnv,
+  {
+    existsSync = fs.existsSync,
+    readFileSync = fs.readFileSync,
+    realpathSync = defaultRealpathSync,
+    pathModule = path,
+  }: PathFsDeps = {},
+): string | undefined {
+  const input = getTrimmedEnv(env, "PACKAGE_SCANNER_DOCKERFILE");
+
+  if (!input) {
+    return undefined;
+  }
+
+  const absolutePath = resolveWorkspaceScopedPath(dir, input, "dockerfile path", {
+    existsSync,
+    realpathSync,
+    pathModule,
+  });
+  const content = readFileIfExists(absolutePath, { existsSync, readFileSync });
+
+  if (!content?.trim()) {
+    throw new Error(`PackageScanner: dockerfile not found or empty: ${absolutePath}`);
+  }
+  return content;
+}
+
 export function resolvePackageJsonInput(
   dir: string,
   env: NodeJS.ProcessEnv,
@@ -148,7 +189,13 @@ export function resolvePackageJsonInput(
     pathModule = path,
   }: PathFsDeps = {},
 ): string | undefined {
-  const packageJsonInput = getTrimmedEnv(env, "PACKAGE_SCANNER_PACKAGE_JSON") || "package.json";
+  const namedPath = getTrimmedEnv(env, "PACKAGE_SCANNER_PACKAGE_JSON");
+
+  if (!namedPath && isComposerOnly(env, pathModule)) {
+    return undefined;
+  }
+
+  const packageJsonInput = namedPath || "package.json";
   const absolutePath = resolveWorkspaceScopedPath(dir, packageJsonInput, "package-json path", {
     existsSync,
     realpathSync,
@@ -217,45 +264,14 @@ export function resolveAcceptedVulnerabilitiesInput(
   return parsed;
 }
 
-/**
- * Reads the nearest project file, from the directory of the lockfile up to the workspace. Returns
- * undefined when there is none.
- */
-export function resolveProjectFile(
+/** The directory of the lockfile of npm, or the one where it would be. */
+export function resolveLockfileDirectory(
   dir: string,
-  workspace: string,
   env: NodeJS.ProcessEnv,
-  {
-    existsSync = fs.existsSync,
-    readFileSync = fs.readFileSync,
-    realpathSync = defaultRealpathSync,
-    pathModule = path,
-  }: PathFsDeps = {},
-): ProjectFile | undefined {
-  // The working directory is a real path, so the workspace has to be one to compare them.
-  const root = tryRealpathSync(workspace, realpathSync) || workspace;
+  pathModule: typeof path = path,
+): string {
   const lockfileInput = getTrimmedEnv(env, "PACKAGE_SCANNER_LOCKFILE");
-  let current = pathModule.dirname(pathModule.resolve(dir, lockfileInput || PROJECT_FILE));
-
-  while (isPathInside(root, current, pathModule)) {
-    const relativePath = pathModule.join(pathModule.relative(root, current), PROJECT_FILE);
-    const filePath = resolveWorkspaceScopedPath(root, relativePath, PROJECT_FILE, {
-      existsSync,
-      realpathSync,
-      pathModule,
-    });
-    const content = readFileIfExists(filePath, { existsSync, readFileSync });
-
-    if (content !== undefined) {
-      return parseProjectFile(content);
-    }
-    if (current === pathModule.dirname(current)) {
-      break;
-    }
-    current = pathModule.dirname(current);
-  }
-
-  return undefined;
+  return pathModule.dirname(pathModule.resolve(dir, lockfileInput || "package.json"));
 }
 
 function toErrorDetail(error: unknown): string {

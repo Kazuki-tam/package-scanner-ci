@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import { countAcceptedVulnerabilities, describeUnusedAcceptance, } from "../domain/accepted-vulnerability.js";
+import { countByEcosystem } from "../domain/ecosystem.js";
+import { describeOutdatedRuntimes } from "../domain/runtime.js";
 import { countVulnerabilitiesBySeverity, VULNERABILITY_SEVERITY_ORDER, } from "../domain/vulnerability.js";
 import { toSafeMarkdownText } from "./safe-text.js";
 export { countVulnerabilitiesAtOrAboveSeverity, countVulnerabilitiesBySeverity, getVulnerabilitySeverity, normalizeVulnerabilitySeverityThreshold, VULNERABILITY_SEVERITY_ORDER, } from "../domain/vulnerability.js";
@@ -74,7 +76,7 @@ function readNonNegativeInteger(value) {
     }
     return value;
 }
-export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityUnansweredCount, privatePackageCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }, { appendFileSync = fs.appendFileSync } = {}) {
+export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityUnansweredCount, privatePackageCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, ecosystemCounts = [], outdatedRuntimes = [], failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }, { appendFileSync = fs.appendFileSync } = {}) {
     if (!summaryPath) {
         return;
     }
@@ -95,6 +97,14 @@ export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, 
         `| Vulnerabilities not checked | ${vulnerabilityUncheckedCount} |`,
         `| Vulnerabilities accepted | ${vulnerabilityAcceptedCount} |`,
         "",
+        ...(ecosystemCounts.length > 0
+            ? [
+                "| Ecosystem | Packages | Malware | Vulnerabilities |",
+                "| --- | ---: | ---: | ---: |",
+                ...ecosystemCounts.map((counts) => `| ${counts.name} | ${counts.packageCount} | ${counts.malwareCount} | ${counts.vulnerabilityCount} |`),
+                "",
+            ]
+            : []),
         ...(scanUrl ? [`[Open the saved scan](${scanUrl})`, ""] : []),
         ...(privatePackageCount > 0
             ? [
@@ -106,7 +116,7 @@ export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, 
         ...(vulnerabilityUnansweredCount > 0
             ? [
                 "> [!WARNING]",
-                `> The vulnerability database did not respond for ${vulnerabilityUnansweredCount} packages. Re-run the scan before treating them as clean.`,
+                `> Vulnerabilities could not be checked for ${vulnerabilityUnansweredCount} packages, because the vulnerability database did not respond or their exact release is not known, as for a branch. Re-run the scan, and do not treat them as clean when they are still listed.`,
                 "",
             ]
             : []),
@@ -116,6 +126,15 @@ export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, 
                 "> Some accepted-vulnerabilities entries had no effect:",
                 ">",
                 ...unusedAcceptances.map((entry) => `> - ${toSafeMarkdownText(describeUnusedAcceptance(entry))}`),
+                "",
+            ]
+            : []),
+        ...(outdatedRuntimes.length > 0
+            ? [
+                "> [!WARNING]",
+                "> Outdated language versions, which do not fail the step:",
+                ">",
+                ...outdatedRuntimes.map((description) => `> - ${toSafeMarkdownText(description)}`),
                 "",
             ]
             : []),
@@ -151,6 +170,10 @@ export function parseCiAnalyzeSuccessResponse(result) {
         vulnerabilityAcceptedCount: countAcceptedVulnerabilities(vulnerabilities),
         unusedAcceptances: readArray(record.unusedAcceptances, "unusedAcceptances").map(toUnusedAcceptance),
         totalPackages: readNonNegativeInteger(summary?.total) ?? null,
+        ecosystemCounts: Array.isArray(record.ecosystems) && record.ecosystems.includes("composer")
+            ? countByEcosystem(Array.isArray(record.packages) ? record.packages : [], malware, vulnerabilities)
+            : undefined,
+        outdatedRuntimes: describeOutdatedRuntimes(record.runtime),
     };
 }
 /** Only for an explanation, so a list of another shape is no reason to fail. */

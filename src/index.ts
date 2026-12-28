@@ -20,11 +20,15 @@ export {
   getTrimmedEnv,
   readFileIfExists,
   resolveAcceptedVulnerabilitiesInput,
+  resolveComposerInput,
+  resolveDockerfileInput,
   resolveLockfileInput,
   resolvePackageJsonInput,
-  resolveProjectFile,
   resolveWorkingDirectory,
 } from "./infrastructure/action-inputs.js";
+
+export type { ResolvedProject } from "./infrastructure/project-file-input.js";
+export { resolveProjectFile } from "./infrastructure/project-file-input.js";
 
 export type { AnalyzeResponse, CreateRequestBodyInput } from "./infrastructure/ci-api.js";
 export {
@@ -62,6 +66,7 @@ export type {
 } from "./application/run-package-scanner-action.js";
 export { runPackageScannerAction } from "./application/run-package-scanner-action.js";
 export { formatPrivateWarning } from "./application/format-private-warning.js";
+export { formatRuntimeWarning } from "./application/format-runtime-warning.js";
 export { formatUncheckedWarning } from "./application/format-unchecked-warning.js";
 export { formatUnusedAcceptancesWarning } from "./application/format-unused-acceptances-warning.js";
 export { formatFailureLog } from "./application/format-failure-log.js";

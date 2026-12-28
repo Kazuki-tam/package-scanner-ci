@@ -275,6 +275,25 @@ describe("private packages", () => {
     expect(read("output")).toContain("vulnerability-unchecked-count=2\n");
   });
 
+  it("are named for a vendor of Composer, which has no @", async () => {
+    write("composer.lock", "{}");
+    write(".package-scanner.json", { project: "acme/web", privateScopes: ["@acme", "@inner"] });
+    const composerPackages = [
+      { name: "acme/tools", ecosystem: "composer", isPrivate: true },
+      { name: "inner", isPrivate: true },
+    ];
+    answers.save = () =>
+      Response.json({
+        ...SAVED,
+        ecosystems: ["npm", "composer"],
+        packages: composerPackages,
+        summary: { vulnerabilityUncheckedCount: 2 },
+      });
+    await run();
+
+    expect(warnings()).toEqual([expect.stringMatching(/for 2 packages .*private: @acme\.$/)]);
+  });
+
   it("are told apart from packages that the database gave no answer for", async () => {
     answers.save = () =>
       Response.json({ ...SAVED, packages, summary: { vulnerabilityUncheckedCount: 5 } });
@@ -290,6 +309,7 @@ describe("private packages", () => {
 
 describe("the project file", () => {
   it("is found above the lockfile, and the nearest one counts", async () => {
+    rmSync(path.join(workspace, "package-lock.json"));
     write("apps/web/package-lock.json", "{}");
     await run({ PACKAGE_SCANNER_WORKING_DIRECTORY: "apps/web" });
     write("apps/.package-scanner.json", { project: "acme/apps", privateScopes: ["@acme"] });
@@ -299,6 +319,69 @@ describe("the project file", () => {
       { project: "acme/web" },
       { project: "acme/apps", options: { privateScopes: ["@acme"] } },
     ]);
+  });
+
+  it.each(["package-lock.json", "api/composer.lock", "apps/admin/yarn.lock"])(
+    "does not name the project from above when %s is another app",
+    async (other) => {
+      rmSync(path.join(workspace, "package-lock.json"));
+      write("apps/web/package-lock.json", "{}");
+      write("apps/web/vendor/tool/composer.lock", "{}");
+      write("apps/web/node_modules/tool/yarn.lock", "");
+      await run({ PACKAGE_SCANNER_WORKING_DIRECTORY: "apps/web" });
+      expect(warnings()).toEqual([]);
+
+      rmSync(path.join(root, "output"));
+      write(other, "{}");
+      await run({ PACKAGE_SCANNER_WORKING_DIRECTORY: "apps/web" });
+      expect(warnings()).toEqual([expect.stringContaining(`another one with ${other}. Put a`)]);
+      expectCheckedOnly();
+    },
+  );
+
+  it("adds the private scopes of every file above", async () => {
+    write("apps/web/package-lock.json", "{}");
+    write("apps/web/.package-scanner.json", { project: "acme/web", privateScopes: ["@web"] });
+    write(".package-scanner.json", { project: "acme/all", privateScopes: ["@acme", "@web"] });
+    await run({ PACKAGE_SCANNER_WORKING_DIRECTORY: "apps/web" });
+
+    expect(requests.at(-1)?.body).toMatchObject({
+      project: "acme/web",
+      options: { privateScopes: ["@web", "@acme"] },
+    });
+  });
+
+  it("is that of the composer.lock when the workspace has no file of npm", async () => {
+    rmSync(path.join(workspace, "package-lock.json"));
+    write("back/composer.lock", "{}");
+    write("back/.package-scanner.json", { project: "acme/back" });
+    answers.save = () => Response.json({ ...SAVED, ecosystems: ["composer"] });
+    await run({ PACKAGE_SCANNER_COMPOSER_LOCK: "back/composer.lock" });
+
+    expect(warnings()).toEqual([]);
+    expect(requests.at(-1)?.body).toMatchObject({ project: "acme/back" });
+  });
+
+  it("names one project for an app with its lockfiles in two directories", async () => {
+    rmSync(path.join(workspace, "package-lock.json"));
+    write("front/package-lock.json", "{}");
+    write("back/composer.lock", "{}");
+    const composerResult = { ...SAVED, ecosystems: ["npm", "composer"] };
+    answers.save = () => Response.json(composerResult);
+    answers.analyze = () => Response.json(composerResult);
+    const env = {
+      PACKAGE_SCANNER_LOCKFILE: "front/package-lock.json",
+      PACKAGE_SCANNER_COMPOSER_LOCK: "back/composer.lock",
+    };
+    await run(env);
+    expect(requests.at(-1)?.body).toMatchObject({ project: "acme/web" });
+    expect(warnings()).toEqual([]);
+
+    rmSync(path.join(root, "output"));
+    write("back/.package-scanner.json", { project: "acme/back" });
+    await run(env);
+    expect(warnings()).toEqual([expect.stringContaining("do not name the same project")]);
+    expectCheckedOnly();
   });
 
   it("is not looked for above the workspace", async () => {

@@ -4,6 +4,9 @@ import type path from "node:path";
 export type FsReadDeps = {
     existsSync?: typeof fs.existsSync;
     readFileSync?: typeof fs.readFileSync;
+    readdirSync?: (path: string, options: {
+        withFileTypes: true;
+    }) => fs.Dirent[];
     realpathSync?: (filePath: fs.PathLike) => string;
 };
 export type PathFsDeps = FsReadDeps & {

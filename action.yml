@@ -1,20 +1,28 @@
 name: "PackageScanner analyze"
-description: "Send package.json and/or a lockfile to the PackageScanner hosted API (POST /api/ci/analyze)."
+description: "Scan npm and Composer (PHP) dependencies. Sends package.json and/or lockfiles to the PackageScanner hosted API (POST /api/ci/analyze)."
 branding:
   icon: "shield"
   color: "blue"
 
 inputs:
   working-directory:
-    description: "Directory to resolve lockfile and package.json paths against."
+    description: "Directory to resolve all file paths against."
     required: false
     default: "."
   lockfile:
-    description: "Path to a lockfile relative to working-directory. If omitted, auto-detects package-lock.json, pnpm-lock.yaml, pnpm-lock.yml, yarn.lock, or bun.lock."
+    description: "Path to a lockfile relative to working-directory. If omitted, auto-detects package-lock.json, pnpm-lock.yaml, pnpm-lock.yml, yarn.lock, or bun.lock. Set it to a composer.lock to scan only that file, without package.json."
     required: false
     default: ""
   package-json:
     description: "Path to package.json relative to working-directory. Defaults to package.json when that file exists."
+    required: false
+    default: ""
+  composer-lock:
+    description: "Path to a composer.lock relative to working-directory. If omitted, the one next to the lockfile, or in working-directory, is scanned too when it exists. A .php-version next to it is sent along."
+    required: false
+    default: ""
+  dockerfile:
+    description: "Path to a Dockerfile relative to working-directory, to check the versions of PHP and Node.js in its base images. Never sent unless set. Check that it holds no secrets."
     required: false
     default: ""
   package-manager:
@@ -91,6 +99,8 @@ runs:
         PACKAGE_SCANNER_WORKING_DIRECTORY: ${{ inputs.working-directory }}
         PACKAGE_SCANNER_LOCKFILE: ${{ inputs.lockfile }}
         PACKAGE_SCANNER_PACKAGE_JSON: ${{ inputs.package-json }}
+        PACKAGE_SCANNER_COMPOSER_LOCK: ${{ inputs.composer-lock }}
+        PACKAGE_SCANNER_DOCKERFILE: ${{ inputs.dockerfile }}
         PACKAGE_SCANNER_PACKAGE_MANAGER: ${{ inputs.package-manager }}
         PACKAGE_SCANNER_FAIL_ON_MALWARE: ${{ inputs.fail-on-malware }}
         PACKAGE_SCANNER_FAIL_ON_VULNERABILITY_SEVERITY: ${{ inputs.fail-on-vulnerability-severity }}

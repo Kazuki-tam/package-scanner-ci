@@ -4,11 +4,14 @@ export interface CreateRequestBodyInput {
     lockfileContent?: string;
     manager?: string;
     packageJsonContent?: string;
+    composerLockContent?: string;
+    phpVersionContent?: string;
+    dockerfileContent?: string;
     enableMetadataCheck?: boolean;
     acceptedVulnerabilities?: unknown[];
     privateScopes?: string[];
 }
-export declare function createRequestBody({ lockfileContent, manager, packageJsonContent, enableMetadataCheck, acceptedVulnerabilities, privateScopes, }: CreateRequestBodyInput): Record<string, unknown>;
+export declare function createRequestBody({ lockfileContent, manager, packageJsonContent, composerLockContent, phpVersionContent, dockerfileContent, enableMetadataCheck, acceptedVulnerabilities, privateScopes, }: CreateRequestBodyInput): Record<string, unknown>;
 export declare function getApiUrl(env: NodeJS.ProcessEnv): string;
 /** Scans like the address above, and saves the result. It is also the audience of the token. */
 export declare function getSaveUrl(): string;

@@ -26,7 +26,7 @@ It does not attempt to freeze the entire internal backend response schema.
 
 This Action is a Composite Action that:
 
-- resolves `package.json` and supported lockfiles from the checked-out workspace
+- resolves `package.json`, supported lockfiles, and `composer.lock` from the checked-out workspace
 - builds a JSON request for the PackageScanner service
 - sends the request with HTTPS `POST`
 - writes summary values to GitHub Actions outputs
@@ -34,10 +34,12 @@ This Action is a Composite Action that:
 
 This Action does not perform package analysis locally.
 
-It reports findings in npm packages only. The service also checks the versions of
-Node.js and the package manager that `package.json` declares (`runtime` and
-`packageManagers` in the response). The Action ignores both fields: they do not
-change the outputs, and they do not fail the step.
+It reports findings in packages of npm and Composer, which count alike in the
+outputs and for the failure of the step. The service also checks the declared
+versions of PHP and Node.js (`runtime` in the response). The Action writes a
+workflow warning and a job summary entry for those that need an update. They do
+not change the outputs, and they do not fail the step. It ignores the check of the
+package manager itself (`packageManagers`).
 
 ## 3. Supported Files
 
@@ -49,12 +51,14 @@ Supported files:
 - `pnpm-lock.yml`
 - `yarn.lock`
 - `bun.lock`
+- `composer.lock`, with the `.php-version` next to it
+- a Dockerfile, only when `dockerfile` names it
 
 Not supported:
 
 - `bun.lockb`
 
-Lockfile auto-detection order:
+Auto-detection order for the lockfile of npm, pnpm, Yarn, or Bun:
 
 1. `package-lock.json`
 2. `pnpm-lock.yaml`
@@ -68,9 +72,15 @@ Notes:
   under `working-directory`.
 - If `package-json` is omitted, the Action reads `package.json` from
   `working-directory` when the file exists.
+- If `composer-lock` is omitted, the Action reads the `composer.lock` in the
+  directory of `lockfile`, or in `working-directory` when `lockfile` is omitted too,
+  when the file exists. It is sent together with the files of npm, in one request.
+- If `lockfile` names a `composer.lock`, the Action scans only that file. It then
+  reads `package.json` only when `package-json` is set.
+- `composer.json` is not read.
 - The Action requires at least one of `package.json` or a supported lockfile.
-- `working-directory`, `lockfile`, `package-json`, and `accepted-vulnerabilities`
-  must resolve within the GitHub workspace. Absolute paths and traversal outside
+- `working-directory`, `lockfile`, `package-json`, `composer-lock`, `dockerfile`,
+  and `accepted-vulnerabilities` must resolve within the GitHub workspace. Absolute paths and traversal outside
   the workspace are rejected.
 
 ## 4. Runtime Requirements
@@ -91,6 +101,8 @@ public interface.
 | `working-directory`                 | string                                       | No       | `.`       | Base directory used to resolve `lockfile` and `package.json`.                                                                      |
 | `lockfile`                          | string                                       | No       | `""`      | Lockfile path relative to `working-directory`. Auto-detected when omitted.                                                         |
 | `package-json`                      | string                                       | No       | `""`      | `package.json` path relative to `working-directory`. Uses `package.json` when omitted.                                             |
+| `composer-lock`                     | string                                       | No       | `""`      | `composer.lock` path relative to `working-directory`. Uses the one next to the lockfile when omitted.                              |
+| `dockerfile`                        | string                                       | No       | `""`      | Dockerfile path relative to `working-directory`, to check the versions of PHP and Node.js. Never sent unless set.                  |
 | `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | Optional override when the package manager cannot be inferred from the lockfile name.                                              |
 | `fail-on-malware`                   | string                                       | No       | `"true"`  | If set to `"false"`, the step stays successful even when malware is detected.                                                      |
 | `fail-on-vulnerability-severity`    | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | Lowest vulnerability severity that fails the step. `high` means `high` and `critical`.                                             |
@@ -130,7 +142,8 @@ Notes:
   severity-specific counts.
 - Severity-specific counts are derived from normalized vulnerability severities.
 - When `GITHUB_STEP_SUMMARY` is available, the Action also writes a Markdown
-  summary table for human-readable CI output.
+  summary table for human-readable CI output. For a scan with a `composer.lock`, a
+  second table counts the findings for npm and Composer apart.
 
 ## 7. What the Action Sends
 
@@ -152,6 +165,9 @@ Request body shape:
   "lockfileContent": "string, optional",
   "manager": "npm | pnpm | yarn | bun, optional",
   "packageJsonContent": "string, optional",
+  "composerLockContent": "string, optional",
+  "phpVersionContent": "string, optional",
+  "dockerfileContent": "string, optional",
   "options": {
     "enableMetadataCheck": true,
     "acceptedVulnerabilities": [
@@ -185,17 +201,28 @@ Behavior:
 - `manager` is included together with `lockfileContent`
 - `packageJsonContent` is included when `package.json` is found or explicitly
   provided
+- `composerLockContent` is included when a `composer.lock` is found or explicitly
+  provided
+- `phpVersionContent` is the `.php-version` next to that `composer.lock`. It is
+  included when the file exists and is not empty
+- `dockerfileContent` is included only when `dockerfile` is set
 - `options.enableMetadataCheck` is included only when
   `enable-metadata-check: "true"`
 - `options.acceptedVulnerabilities` is the content of the
   `accepted-vulnerabilities` file. It is included only when the input is set and
   the list is not empty
-- `options.privateScopes` comes from the `.package-scanner.json` that
-  `save-to-project` uses, also when the scan is not saved
+- `options.privateScopes` comes from `.package-scanner.json`. It is included only
+  with `save-to-project`, also when the scan is not saved. The scopes of all files
+  from the directory of a lockfile up to the workspace count together
+- `project` comes from the nearest of these files. One in a directory above the
+  lockfiles is used only when no other lockfile is in that directory or below it,
+  apart from `node_modules` and `vendor`. The scan is not saved when it is unclear
+  which project is meant
 
 Validation rules enforced by the Action before sending:
 
-- At least one of `lockfileContent` or `packageJsonContent` must exist
+- At least one of `lockfileContent`, `packageJsonContent`, or
+  `composerLockContent` must exist
 - If a lockfile is sent, the package manager must be known.
   `package-manager` is matched case-insensitively and must be `npm`, `pnpm`,
   `yarn`, or `bun`.
@@ -239,6 +266,8 @@ The Action may transmit:
 
 - the raw contents of a supported lockfile
 - the raw contents of `package.json`
+- the raw contents of `composer.lock`, and of the `.php-version` next to it
+- the raw contents of the Dockerfile that `dockerfile` names
 - the inferred or configured package manager
 - the metadata-check flag
 - the contents of the `accepted-vulnerabilities` file, including the reasons
@@ -256,6 +285,10 @@ service at `https://www.package-scanner.dev`.
 The Action fails in the following situations:
 
 - the configured lockfile path does not exist
+- the configured `composer-lock` or `dockerfile` does not exist, or a
+  `composer.lock` or that Dockerfile is empty
+- `lockfile` and `composer-lock` both name a `composer.lock`
+- a `composer.lock` was sent, and the response does not tell that it was checked
 - a lockfile is available but the package manager cannot be determined
 - neither a supported lockfile nor `package.json` is available
 - the API returns a non-success status with either a JSON or non-JSON body
@@ -279,6 +312,11 @@ The Action fails in the following situations:
 Representative error messages:
 
 - `PackageScanner: lockfile not found: ...`
+- `PackageScanner: composer.lock not found: ...`
+- `PackageScanner: composer.lock is empty: ...`
+- `PackageScanner: lockfile and composer-lock both name a composer.lock. Set only one of them.`
+- `PackageScanner: dockerfile not found or empty: ...`
+- `PackageScanner: the service did not check composer.lock.`
 - `PackageScanner: could not determine package manager. Set package-manager input (npm, pnpm, yarn, or bun).`
 - `PackageScanner: no lockfile or package.json found. Commit a lockfile or package.json, or set inputs.`
 - `PackageScanner: working-directory must stay within the GitHub workspace.`
@@ -318,6 +356,8 @@ The Action expects a JSON response that can provide:
     "vulnerabilityUncheckedCount": 0
   },
   "unusedAcceptances": [],
+  "ecosystems": ["npm", "composer"],
+  "runtime": [],
   "save": { "status": "saved", "url": "string" }
 }
 ```
@@ -342,6 +382,11 @@ The Action uses these values as follows:
   `options.acceptedVulnerabilities`
 - `save` -> `scan-url` when `status` is `saved`. When it is `refused`, its `code`
   and `message` become a workflow warning or notice. Only `/api/ci/scans` sends the field
+- `ecosystems` -> tells that `composer.lock` was checked. With `packages` and the
+  findings, whose Composer entries have `ecosystem: "composer"`, it makes the table
+  of npm and Composer in the job summary
+- `runtime` -> a workflow warning and a job summary entry for entries with the
+  `status` `update-required` or `end-of-life`
 - `summary.total` -> console summary only, not a formal Action output
 
 Consumers of this Action should rely on the documented outputs, not on the full

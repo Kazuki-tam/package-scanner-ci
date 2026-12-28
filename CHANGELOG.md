@@ -7,6 +7,33 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+### Added
+
+- PHP: a `composer.lock` next to the lockfile of npm, or in `working-directory`, is
+  now checked for known malware and vulnerabilities without any setting. A
+  repository that has one can therefore fail for findings that were not reported
+  before. npm and Composer are checked in one request and make one result
+- `composer-lock` input for a `composer.lock` in another directory. Set `lockfile`
+  to a `composer.lock` to scan only the PHP packages
+- a workflow warning and a job summary entry when a declared version of PHP or
+  Node.js needs an update. They come from the `.php-version` next to
+  `composer.lock`, from `package.json`, and from a Dockerfile. The step does not fail
+- `dockerfile` input to check the versions in the base images. A Dockerfile is never
+  sent unless it is set
+- the job summary counts npm and Composer apart when a `composer.lock` was checked
+
+### Changed
+
+- `save-to-project` uses a `.package-scanner.json` from a directory above the
+  lockfile only when no other lockfile is in that directory or below it. Before, the
+  apps of a monorepo could save to the same project by mistake. The scan is then
+  checked but not saved, with a warning that names the other lockfile. Put a file next
+  to the lockfile of each app
+- `privateScopes` of every `.package-scanner.json` from the directory of the lockfile
+  up to the workspace count, not only those of the nearest one
+- the warning about packages that could not be checked also names the other cause:
+  a version that is no published release, such as `dev-main` of Composer
+
 ### Fixed
 
 - `fail-on-vulnerability-severity: low` now fails the step on any vulnerability
