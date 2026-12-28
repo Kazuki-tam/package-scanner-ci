@@ -33,7 +33,7 @@
     "lint:fix": "oxlint --fix",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "check": "pnpm run lint && pnpm run fmt:check && pnpm run test",
+    "check": "pnpm run lint && pnpm run fmt:check && pnpm run test:coverage",
     "prepack": "pnpm run build"
   },
   "devDependencies": {

@@ -9,10 +9,15 @@ import { reportSaveOutcome, scanAndSave } from "./save-to-project.js";
 export async function runPackageScannerAction({ env = process.env, cwd = process.cwd(), fetchImpl = fetch, fsModule = fs, pathModule = path, requestTimeoutMs, writeStdout = (message) => {
     process.stdout.write(`${message}\n`);
 }, } = {}) {
+    // A wrong setting fails before any file leaves the runner.
+    const vulnerabilityThreshold = normalizeVulnerabilitySeverityThreshold(env.PACKAGE_SCANNER_FAIL_ON_VULNERABILITY_SEVERITY);
     const workingDirectory = resolveWorkingDirectory(env, cwd, pathModule);
     const readDeps = {
         existsSync: fsModule.existsSync,
         readFileSync: fsModule.readFileSync,
+        statSync: typeof fsModule.statSync === "function"
+            ? (filePath) => fsModule.statSync(filePath)
+            : undefined,
         readdirSync: fsModule.readdirSync,
         realpathSync: (filePath) => typeof fsModule.realpathSync.native === "function"
             ? fsModule.realpathSync.native(filePath)
@@ -68,7 +73,6 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
     const scanUrl = savedResponse ? reportSaveOutcome(result, writeStdout) : undefined;
     const failOnMalware = env.PACKAGE_SCANNER_FAIL_ON_MALWARE !== "false";
     const failOnUnchecked = env.PACKAGE_SCANNER_FAIL_ON_UNCHECKED_VULNERABILITIES === "true";
-    const vulnerabilityThreshold = normalizeVulnerabilitySeverityThreshold(env.PACKAGE_SCANNER_FAIL_ON_VULNERABILITY_SEVERITY);
     const report = {
         analysisId: parsed.analysisId,
         malwareCount: parsed.malwareCount,

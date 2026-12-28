@@ -7,6 +7,25 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+### Security
+
+- a file that is a symbolic link is read only when the link leads to a file of the
+  same name, and never from the `.git` directory. A pull request could otherwise
+  have another file of the runner sent to the service as its lockfile
+- requests no longer follow redirects, so the files and the workflow token go to
+  the service alone
+- the step fails when a response counts more vulnerabilities than it lists,
+  instead of passing without judging them
+- a finding whose severity is a text the Action does not know now falls back to
+  the other severity fields, and is counted as `unknown` when none of them helps
+- `analysis-id` is empty unless the ID consists of letters, digits, `.`, `_` and `-`
+- a file larger than 4.5 MB is rejected before it is read
+
+### Changed
+
+- an invalid `fail-on-vulnerability-severity` fails before the request is sent
+- `pnpm run check` fails when the tests cover less than 90% of the source
+
 ## [1.4.0] - 2026-12-28
 
 ### Added

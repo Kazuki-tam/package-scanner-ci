@@ -82,6 +82,11 @@ Notes:
 - `working-directory`, `lockfile`, `package-json`, `composer-lock`, `dockerfile`,
   and `accepted-vulnerabilities` must resolve within the GitHub workspace. Absolute paths and traversal outside
   the workspace are rejected.
+- A file that is a symbolic link must lead to a file of the same name, and no file
+  is read from the `.git` directory. This also holds for the files the Action finds
+  by itself, such as `composer.lock` and `.php-version`.
+- A file larger than 4.5 MB is rejected before it is read.
+- Requests do not follow redirects.
 
 ## 4. Runtime Requirements
 
@@ -295,6 +300,9 @@ The Action fails in the following situations:
 - the HTTP response is not valid JSON on an otherwise successful response
 - a successful response is not a JSON object, or `malware`, `vulnerabilities`, or
   `unusedAcceptances` are present but are not arrays
+- a successful response counts more vulnerabilities in its summary than it lists
+- an input file is a symbolic link to a file of another name, leads into `.git`,
+  or is larger than 4.5 MB
 - `package-manager` is set to a value other than `npm`, `pnpm`, `yarn`, or `bun`
 - the analysis request exceeds the 120 second timeout or fails before a
   response is received

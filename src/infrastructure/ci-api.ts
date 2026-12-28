@@ -158,6 +158,8 @@ export async function postAnalyzeRequest(
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify(body),
+      // The files and the token go to the service alone, wherever an answer points.
+      redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     });
 

@@ -25,7 +25,7 @@ Treat this file as the primary maintenance guide for the repository, and keep `C
 ## Testing instructions
 
 - Start with the same flow used in CI: `pnpm run check` and then `pnpm run build`.
-- `pnpm run check` already covers linting, formatting checks, and Vitest, so use it as the default pre-PR validation command.
+- `pnpm run check` already covers linting, formatting checks, and Vitest with coverage, so use it as the default pre-PR validation command. It fails when statements, branches, functions or lines are covered below 90%.
 - Run `pnpm test` for the unit suite only.
 - Run `pnpm test:coverage` when changing branching behavior, public outputs, or error handling.
 - Use `pnpm vitest run -t "<test name>"` to focus on a specific scenario.
