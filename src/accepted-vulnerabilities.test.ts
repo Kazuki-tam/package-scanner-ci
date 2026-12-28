@@ -155,15 +155,29 @@ describe("accepted vulnerabilities", () => {
       expect(requests).toEqual([]);
     });
 
-    it("without letting its content or real name form a workflow command", async () => {
-      const realName = "x\n::error::name";
-      writeList("x\n::error::a ##[add-mask]b", realName);
-      fs.symlinkSync(realName, path.join(workspace, LIST_FILE));
-      const { error } = await run();
+    it("without letting its content or name form a workflow command", async () => {
+      const name = "x\n::error::name";
+      writeList("x\n::error::a ##[add-mask]b", name);
+      const { error } = await run({ env: { PACKAGE_SCANNER_ACCEPTED_VULNERABILITIES: name } });
       const line = formatFailureLog(new Error(error));
 
-      expect(error).toContain(realName);
+      expect(error).toContain(name);
       expect(line).toMatch(/^PackageScanner: accepted-vulnerabilities file is not valid JSON: /);
+      expect(line).not.toMatch(/[\r\n]|##\[/);
+    });
+
+    it("when it is a link to a file of another name", async () => {
+      const realName = "x\n::error::name";
+      writeList([ENTRY], realName);
+      fs.symlinkSync(realName, path.join(workspace, LIST_FILE));
+      const { error, requests } = await run();
+      const line = formatFailureLog(new Error(error));
+
+      expect(requests).toEqual([]);
+
+      expect(line).toBe(
+        "PackageScanner: accepted-vulnerabilities path must not be a link to a file of another name.",
+      );
       expect(line).not.toMatch(/[\r\n]|##\[/);
     });
 

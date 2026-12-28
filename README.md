@@ -310,7 +310,8 @@ This action always sends data to the hosted PackageScanner service at
 
 For safety, `working-directory`, `lockfile`, `package-json`, `composer-lock`,
 `dockerfile`, and `accepted-vulnerabilities` must resolve within the checked-out GitHub workspace.
-Absolute paths and traversal outside the workspace are rejected.
+Absolute paths and traversal outside the workspace are rejected. A symbolic link must lead
+to a file of the same name, and nothing is read from `.git`.
 
 ## Requirements
 

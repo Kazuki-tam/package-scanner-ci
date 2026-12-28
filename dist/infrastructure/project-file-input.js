@@ -3,7 +3,7 @@ import path from "node:path";
 import { isLockfileName } from "../domain/lockfile.js";
 import { parseProjectFile, PROJECT_FILE } from "../domain/project-file.js";
 import { readFileIfExists } from "./action-inputs.js";
-import { defaultRealpathSync, isPathInside, resolveWorkspaceScopedPath, tryRealpathSync, } from "./workspace-paths.js";
+import { defaultRealpathSync, isPathInside, resolveWorkspaceFilePath, tryRealpathSync, } from "./workspace-paths.js";
 /**
  * Reads the project files that hold for an app, from the directories of its lockfiles up to the
  * workspace. The nearest one names the project, and the private scopes of all of them count.
@@ -13,7 +13,7 @@ export function resolveProjectFile(appDirectories, workspace, { existsSync = fs.
     const root = tryRealpathSync(workspace, realpathSync) || workspace;
     const read = (directory) => {
         const relativePath = pathModule.join(pathModule.relative(root, directory), PROJECT_FILE);
-        const filePath = resolveWorkspaceScopedPath(root, relativePath, PROJECT_FILE, {
+        const filePath = resolveWorkspaceFilePath(root, relativePath, PROJECT_FILE, {
             existsSync,
             realpathSync,
             pathModule,

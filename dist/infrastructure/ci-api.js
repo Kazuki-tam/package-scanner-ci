@@ -91,6 +91,8 @@ export async function postAnalyzeRequest(fetchImpl, url, body, timeoutMs = ANALY
                 ...(token ? { Authorization: `Bearer ${token}` } : {}),
             },
             body: JSON.stringify(body),
+            // The files and the token go to the service alone, wherever an answer points.
+            redirect: "error",
             signal: AbortSignal.timeout(timeoutMs),
         });
         return { ok: response.ok, status: response.status, text: await response.text() };

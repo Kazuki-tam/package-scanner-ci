@@ -8,7 +8,7 @@ import { readFileIfExists } from "./action-inputs.js";
 import {
   defaultRealpathSync,
   isPathInside,
-  resolveWorkspaceScopedPath,
+  resolveWorkspaceFilePath,
   tryRealpathSync,
 } from "./workspace-paths.js";
 
@@ -36,7 +36,7 @@ export function resolveProjectFile(
   const root = tryRealpathSync(workspace, realpathSync) || workspace;
   const read = (directory: string): ProjectFile | undefined => {
     const relativePath = pathModule.join(pathModule.relative(root, directory), PROJECT_FILE);
-    const filePath = resolveWorkspaceScopedPath(root, relativePath, PROJECT_FILE, {
+    const filePath = resolveWorkspaceFilePath(root, relativePath, PROJECT_FILE, {
       existsSync,
       realpathSync,
       pathModule,

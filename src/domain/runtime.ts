@@ -21,7 +21,9 @@ export function describeOutdatedRuntimes(runtime: unknown): string[] {
 
     const reason =
       status === "end-of-life" ? "gets no more security fixes" : "lacks security fixes";
-    const file = SOURCE_NAMES[String(source)];
+    const file = Object.hasOwn(SOURCE_NAMES, String(source))
+      ? SOURCE_NAMES[String(source)]
+      : undefined;
     const subject = `${name === "php" ? "PHP" : "Node.js"} ${String(value)}${file ? ` in ${file}` : ""}`;
 
     return [

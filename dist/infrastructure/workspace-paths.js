@@ -36,4 +36,26 @@ export function resolveWorkspaceScopedPath(basePath, inputPath, label, { existsS
     assertPathInside(realBasePath, realCandidatePath, label, pathModule);
     return realCandidatePath;
 }
+/**
+ * Resolves a file that is read and sent to the service. A link has to lead to a file of the same
+ * name, and never into `.git`, so that a pull request cannot pass a secret of the runner off as a
+ * lockfile.
+ */
+export function resolveWorkspaceFilePath(basePath, inputPath, label, deps = {}) {
+    const pathModule = deps.pathModule ?? path;
+    const candidatePath = pathModule.resolve(basePath, inputPath);
+    const realPath = resolveWorkspaceScopedPath(basePath, inputPath, label, deps);
+    const realBasePath = tryRealpathSync(basePath, deps.realpathSync ?? defaultRealpathSync);
+    const segments = pathModule
+        .relative(realBasePath || basePath, realPath)
+        .split(/[\\/]+/)
+        .map((segment) => segment.toLowerCase());
+    if (segments.includes(".git")) {
+        throw new Error(`PackageScanner: ${label} must not lead into the .git directory.`);
+    }
+    if (pathModule.basename(realPath) !== pathModule.basename(candidatePath)) {
+        throw new Error(`PackageScanner: ${label} must not be a link to a file of another name.`);
+    }
+    return realPath;
+}
 //# sourceMappingURL=workspace-paths.js.map

@@ -51,11 +51,19 @@ export async function runPackageScannerAction({
     process.stdout.write(`${message}\n`);
   },
 }: RunPackageScannerActionOptions = {}): Promise<RunPackageScannerActionResult> {
+  // A wrong setting fails before any file leaves the runner.
+  const vulnerabilityThreshold = normalizeVulnerabilitySeverityThreshold(
+    env.PACKAGE_SCANNER_FAIL_ON_VULNERABILITY_SEVERITY,
+  );
   const workingDirectory = resolveWorkingDirectory(env, cwd, pathModule);
 
   const readDeps = {
     existsSync: fsModule.existsSync,
     readFileSync: fsModule.readFileSync,
+    statSync:
+      typeof fsModule.statSync === "function"
+        ? (filePath: string) => fsModule.statSync(filePath)
+        : undefined,
     readdirSync: fsModule.readdirSync,
     realpathSync: (filePath: fs.PathLike) =>
       typeof fsModule.realpathSync.native === "function"
@@ -123,9 +131,6 @@ export async function runPackageScannerAction({
   const scanUrl = savedResponse ? reportSaveOutcome(result, writeStdout) : undefined;
   const failOnMalware = env.PACKAGE_SCANNER_FAIL_ON_MALWARE !== "false";
   const failOnUnchecked = env.PACKAGE_SCANNER_FAIL_ON_UNCHECKED_VULNERABILITIES === "true";
-  const vulnerabilityThreshold = normalizeVulnerabilitySeverityThreshold(
-    env.PACKAGE_SCANNER_FAIL_ON_VULNERABILITY_SEVERITY,
-  );
 
   const report = {
     analysisId: parsed.analysisId,

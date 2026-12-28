@@ -29,6 +29,8 @@ export type {
   VulnerabilitySeverityThreshold,
 } from "../domain/vulnerability.js";
 
+const ANALYSIS_ID = /^[\w.-]{1,128}$/;
+
 function toSafeGitHubOutputValue(name: string, value: string | number): string {
   const stringValue = String(value);
 
@@ -305,10 +307,20 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
   const vulnerabilitySeverityCounts = countVulnerabilitiesBySeverity(vulnerabilities);
   const vulnerabilityCount =
     readNonNegativeInteger(summary?.vulnerabilityCount) ?? vulnerabilities.length;
+  // The step fails for the findings in the list alone, so a count without them would pass.
+  if (vulnerabilityCount > vulnerabilities.length) {
+    throw new Error(
+      "PackageScanner: response counts more vulnerabilities than it lists, so they cannot be judged.",
+    );
+  }
   const vulnerabilityUncheckedCount =
     readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0;
   const privatePackageNames = readPrivatePackageNames(record.packages);
-  const analysisId = typeof record.analysisId === "string" ? record.analysisId : "";
+  // Goes into the outputs, which a workflow may pass on to a shell, and into the summary.
+  const analysisId =
+    typeof record.analysisId === "string" && ANALYSIS_ID.test(record.analysisId)
+      ? record.analysisId
+      : "";
 
   return {
     analysisId,

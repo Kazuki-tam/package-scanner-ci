@@ -1,13 +1,21 @@
 import fs from "node:fs";
 import path from "node:path";
 import { COMPOSER_LOCKFILE, detectLockfile, inferManagerFromFilename, normalizePackageManager, } from "../domain/lockfile.js";
-import { defaultRealpathSync, resolveWorkspaceScopedPath } from "./workspace-paths.js";
+import { defaultRealpathSync, resolveWorkspaceFilePath, resolveWorkspaceScopedPath, } from "./workspace-paths.js";
 export function getTrimmedEnv(env, name) {
     return (env[name] || "").trim();
 }
-export function readFileIfExists(filePath, { existsSync = fs.existsSync, readFileSync = fs.readFileSync } = {}) {
+/** The service takes 4.5 MB for all files together, so a larger one can never be scanned. */
+export const MAX_INPUT_FILE_BYTES = 4.5 * 1024 * 1024;
+export function readFileIfExists(filePath, { existsSync = fs.existsSync, readFileSync = fs.readFileSync, statSync } = {}) {
     if (!existsSync(filePath)) {
         return undefined;
+    }
+    // An injected reader without sizes has none to ask for.
+    const stat = statSync ?? (readFileSync === fs.readFileSync ? fs.statSync : undefined);
+    const size = stat?.(filePath).size ?? 0;
+    if (size > MAX_INPUT_FILE_BYTES) {
+        throw new Error(`PackageScanner: ${path.basename(filePath)} is larger than the limit of 4.5 MB: ${size} bytes`);
     }
     return readFileSync(filePath, "utf8");
 }
@@ -31,7 +39,7 @@ export function resolveLockfileInput(dir, env, { existsSync = fs.existsSync, rea
             manager: managerInput || undefined,
         };
     }
-    const absolutePath = resolveWorkspaceScopedPath(dir, relativePath, "lockfile path", {
+    const absolutePath = resolveWorkspaceFilePath(dir, relativePath, "lockfile path", {
         existsSync,
         realpathSync,
         pathModule,
@@ -61,7 +69,7 @@ export function resolveComposerInput(dir, env, { existsSync = fs.existsSync, rea
     const namedPath = composerInput || (isLockfileComposer ? lockfileInput : "");
     const relativePath = namedPath || pathModule.join(pathModule.dirname(lockfileInput), COMPOSER_LOCKFILE);
     const label = isLockfileComposer ? "lockfile path" : "composer-lock path";
-    const read = (filePath) => readFileIfExists(resolveWorkspaceScopedPath(dir, filePath, label, { existsSync, realpathSync, pathModule }), { existsSync, readFileSync });
+    const read = (filePath) => readFileIfExists(resolveWorkspaceFilePath(dir, filePath, label, { existsSync, realpathSync, pathModule }), { existsSync, readFileSync });
     const composerLockContent = read(relativePath);
     const absolutePath = pathModule.resolve(dir, relativePath);
     if (composerLockContent === undefined) {
@@ -87,7 +95,7 @@ export function resolveDockerfileInput(dir, env, { existsSync = fs.existsSync, r
     if (!input) {
         return undefined;
     }
-    const absolutePath = resolveWorkspaceScopedPath(dir, input, "dockerfile path", {
+    const absolutePath = resolveWorkspaceFilePath(dir, input, "dockerfile path", {
         existsSync,
         realpathSync,
         pathModule,
@@ -104,7 +112,7 @@ export function resolvePackageJsonInput(dir, env, { existsSync = fs.existsSync, 
         return undefined;
     }
     const packageJsonInput = namedPath || "package.json";
-    const absolutePath = resolveWorkspaceScopedPath(dir, packageJsonInput, "package-json path", {
+    const absolutePath = resolveWorkspaceFilePath(dir, packageJsonInput, "package-json path", {
         existsSync,
         realpathSync,
         pathModule,
@@ -120,7 +128,7 @@ export function resolveAcceptedVulnerabilitiesInput(dir, env, { existsSync = fs.
     if (!input) {
         return undefined;
     }
-    const absolutePath = resolveWorkspaceScopedPath(dir, input, "accepted-vulnerabilities path", {
+    const absolutePath = resolveWorkspaceFilePath(dir, input, "accepted-vulnerabilities path", {
         existsSync,
         realpathSync,
         pathModule,

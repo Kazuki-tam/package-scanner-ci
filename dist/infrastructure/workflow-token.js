@@ -18,6 +18,7 @@ export async function requestWorkflowToken(env, audience, fetchImpl) {
         url.searchParams.set("audience", audience);
         const response = await fetchImpl(url.href, {
             headers: { Accept: "application/json", Authorization: `Bearer ${requestToken}` },
+            redirect: "error",
             signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS),
         });
         token = response.ok ? (await response.json())?.value : null;
