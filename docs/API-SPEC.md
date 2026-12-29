@@ -39,7 +39,7 @@ This Action does not perform package analysis locally.
 
 It reports findings in packages of npm, Composer and PyPI, which count alike in the
 outputs and for the failure of the step. The service also checks the declared
-versions of Node.js, PHP and Python (`runtime` in the response). The Action writes a
+versions of Node.js, PHP, Python and WordPress (`runtime` in the response). The Action writes a
 workflow warning and a job summary entry for those that need an update. They do
 not change the outputs, and they do not fail the step. It ignores the check of the
 package manager itself (`packageManagers`).
@@ -124,7 +124,7 @@ public interface.
 | `package-json`                      | string                                       | No       | `""`      | `package.json` path relative to `working-directory`. Uses `package.json` when omitted.                                                                |
 | `composer-lock`                     | string                                       | No       | `""`      | `composer.lock` path relative to `working-directory`. Uses the one next to the lockfile when omitted.                                                 |
 | `python-lock`                       | string                                       | No       | `""`      | Path to a `uv.lock`, `poetry.lock`, or `requirements.txt`, relative to `working-directory`. Uses the first of them next to the lockfile when omitted. |
-| `dockerfile`                        | string                                       | No       | `""`      | Dockerfile path relative to `working-directory`, to check the versions of Node.js, PHP and Python. Never sent unless set.                             |
+| `dockerfile`                        | string                                       | No       | `""`      | Dockerfile path relative to `working-directory`, to check the versions of Node.js, PHP, Python and WordPress. Never sent unless set.                  |
 | `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | Optional override when the package manager cannot be inferred from the lockfile name.                                                                 |
 | `fail-on-malware`                   | string                                       | No       | `"true"`  | If set to `"false"`, the step stays successful even when malware is detected.                                                                         |
 | `fail-on-vulnerability-severity`    | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | Lowest vulnerability severity that fails the step. `high` means `high` and `critical`.                                                                |
@@ -281,7 +281,7 @@ Accepted vulnerabilities:
 - The service rejects unknown fields, invalid values, IDs that start with `MAL-`,
   and lists with more than 200 entries.
 - Accepted findings are left out of the vulnerability failure decision only.
-  Malware and issues in Node.js, PHP, Python, or the package manager itself cannot be accepted.
+  Malware and issues in Node.js, PHP, Python, WordPress, or the package manager itself cannot be accepted.
 - The Action writes a workflow warning and a job summary entry for entries that
   expired or matched no finding.
 - The Action does not fail when the response mentions neither accepted findings

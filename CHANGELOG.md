@@ -7,6 +7,14 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-29
+
+### Fixed
+
+- the warning about an outdated version names WordPress. The service is about to check
+  the version of WordPress itself in a `composer.lock` and a Dockerfile, and the Action
+  would have called it Node.js. As before, such a warning does not fail the step
+
 ## [1.5.0] - 2026-12-29
 
 ### Added
@@ -248,7 +256,8 @@ is unchanged.
   `https://www.package-scanner.dev`
 - sanitize API-derived values before writing them to `GITHUB_STEP_SUMMARY`
 
-[Unreleased]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.3.0...v1.4.0

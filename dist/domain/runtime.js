@@ -5,13 +5,15 @@ const SOURCE_NAMES = {
     "php-version-file": ".php-version",
     "python-lock": "the lockfile of Python",
     "python-version-file": ".python-version",
+    "wordpress-version-file": "version.php",
 };
 const RUNTIME_NAMES = {
     php: "PHP",
     python: "Python",
+    wordpress: "WordPress",
 };
 /**
- * Describes the declared versions of Node.js, PHP and Python that need an update. Ranges that
+ * Describes the declared versions of Node.js, PHP, Python and WordPress that need an update. Ranges that
  * also allow a patched release are left out, because they do not tell what runs.
  */
 export function describeOutdatedRuntimes(runtime) {
