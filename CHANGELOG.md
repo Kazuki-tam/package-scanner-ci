@@ -7,6 +7,12 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+### Fixed
+
+- a `requirements.txt` that nobody named and that holds nothing but line ends, such as
+  carriage returns, no longer keeps the step busy for hours. It is left out at once,
+  like any other one without a package
+
 ## [1.6.0] - 2026-12-29
 
 ### Added

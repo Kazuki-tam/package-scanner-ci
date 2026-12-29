@@ -33,7 +33,7 @@ export function resolvePythonInput(dir, env, { existsSync = fs.existsSync, readF
         const fileName = pathModule.basename(relativePath);
         const isGuessed = !namedPath && fileName === REQUIREMENTS_FILE;
         // Without a line that says something, one that nobody named is no reason to fail.
-        if (isGuessed && !/^[^\S\n]*[^\s#]/m.test(content)) {
+        if (isGuessed && !hasRequirementLine(content)) {
             return undefined;
         }
         if (!content.trim()) {
@@ -53,6 +53,17 @@ export function resolvePythonInput(dir, env, { existsSync = fs.existsSync, readF
         throw new Error(`PackageScanner: file of Python not found: ${pathModule.resolve(dir, namedPath)}`);
     }
     return undefined;
+}
+/**
+ * Whether a line holds more than white space and a comment. Each line is looked at once: a pattern
+ * that looks for such a line in the whole text takes hours for a file of carriage returns alone,
+ * and a pull request can hold one.
+ */
+function hasRequirementLine(content) {
+    return content.split(/[\n\r\u2028\u2029]/).some((line) => {
+        const text = line.trimStart();
+        return text !== "" && !text.startsWith("#");
+    });
 }
 /**
  * Takes user names, passwords and queries out of addresses, such as that of a private index in a
