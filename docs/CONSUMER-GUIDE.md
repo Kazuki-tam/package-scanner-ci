@@ -15,7 +15,8 @@ When this Action runs in your workflow, it:
 - reads a supported lockfile and/or `package.json` from your repository
 - sends that dependency metadata to the hosted PackageScanner service
 - exposes scan summary values as GitHub Actions outputs
-- can fail the workflow when malware or blocking vulnerabilities are found
+- can fail the workflow when malware or blocking vulnerabilities are found, and then
+  names the packages and the next steps in the log
 
 Supported lockfiles:
 
@@ -25,6 +26,7 @@ Supported lockfiles:
 - `yarn.lock`
 - `bun.lock`
 - `composer.lock` (PHP)
+- `uv.lock`, `poetry.lock` or `requirements.txt` (Python)
 
 ## Before You Add It
 
@@ -55,6 +57,10 @@ on:
       - "bun.lock"
       - "composer.lock"
       - ".php-version"
+      - "uv.lock"
+      - "poetry.lock"
+      - "requirements.txt"
+      - ".python-version"
 
 permissions:
   contents: read
@@ -75,6 +81,8 @@ By default, the Action:
 
 - auto-detects a supported lockfile under the repository root
 - reads the `composer.lock` next to it, or alone, when it exists
+- reads the `uv.lock`, `poetry.lock` or `requirements.txt` next to it, or alone, when
+  one exists
 - reads `package.json` when it exists
 - fails when malware is found
 - fails when a vulnerability with severity `high` or `critical` is found
@@ -141,11 +149,59 @@ then leaves out the files of npm:
 The packages of Composer are checked for known malware and vulnerabilities. The
 metadata check is for npm only.
 
-### Check the Version of PHP or Node.js
+### Scan a Python Project
 
-The action warns when the declared version of PHP or Node.js needs an update. It
+A `uv.lock`, `poetry.lock` or `requirements.txt` needs no setting when it is in the
+repository root or in `working-directory`. When there are several, the first in this
+order is checked. A project with files of npm or Composer too is checked in one step,
+and makes one result.
+
+Name the file when it is in another directory, or has another name:
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    lockfile: "frontend/package-lock.json"
+    package-json: "frontend/package.json"
+    python-lock: "backend/uv.lock"
+```
+
+To scan only the Python packages, set `lockfile` to the file. The action then leaves
+out the files of npm and Composer:
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    lockfile: "uv.lock"
+```
+
+Good to know:
+
+- A `requirements.txt` that somebody wrote by hand mostly names the direct
+  dependencies only. The action then warns that the others were not checked. Commit
+  a `uv.lock` or a `poetry.lock`, or the output of `uv export` or pip-compile, to have
+  all of them checked.
+- An entry without an exact version, such as `requests>=2`, counts as not checked.
+- A `requirements.txt` that the action found by itself and that the service cannot
+  read, for example because it only refers to other files with `-r`, does not fail the
+  scan of npm and Composer. The action leaves it out with a warning. Set `python-lock`
+  to the file that names the packages.
+- User names, passwords and queries in the addresses of the file, as in
+  `--extra-index-url https://user:password@host/simple`, are removed before it is
+  sent. Still, keep secrets out of files that you commit.
+- `pyproject.toml`, `Pipfile.lock`, `pdm.lock` and `pylock.toml` are not supported yet.
+
+The packages of PyPI are checked for known malware and vulnerabilities. The metadata
+check is for npm only.
+
+### Check the Version of Node.js, PHP or Python
+
+The action warns when the declared version of Node.js, PHP or Python needs an update. It
 does not fail the step. The version of PHP comes from the `.php-version` next to
-`composer.lock`, and the one of Node.js from `package.json`. To check the base
+`composer.lock`, the one of Python from the `.python-version` next to its lockfile, and
+the one of Node.js from `package.json`. To check the base
 images of a Dockerfile as well, name it:
 
 ```yaml
@@ -206,7 +262,8 @@ If the vulnerability database does not respond, PackageScanner cannot tell
 whether the affected packages have vulnerabilities. They are not counted in
 `vulnerability-count`, so `vulnerability-count: 0` alone does not mean the scan
 is clean. The same goes for a package whose version is no published release, such
-as `dev-main` of Composer. The action writes a warning to the workflow run and the job summary,
+as `dev-main` of Composer, or a range such as `requests>=2` in a
+`requirements.txt`. The action writes a warning to the workflow run and the job summary,
 and sets `vulnerability-unchecked-count`. Malware checks are not affected.
 
 The step still passes by default, so that a database outage does not stop your
@@ -318,11 +375,13 @@ where the team sees what changed since the scan before.
    }
    ```
 
-   Put it next to the lockfile. An app with npm and Composer has one project, and
+   Put it next to the lockfile. An app in several languages has one project, and
    one file. In a monorepo, each app needs its own. A file in a directory above is
    used only when no other app has a lockfile in that directory or below it, because
    the action could not tell which app it is for. It then warns, and does not save
-   the scan. Lockfiles in `node_modules` and `vendor` do not count.
+   the scan. Lockfiles in `node_modules`, `vendor`, `.venv`, `venv` and
+   `site-packages` do not count. A `requirements.txt` counts only when the scanned app
+   has one too.
 
 3. Give the job the permission `id-token: write`, and set `save-to-project`:
 
@@ -370,7 +429,8 @@ Good to know:
   decides whether the step passes.
 - `privateScopes` in the file lists scopes such as `@acme`, whose package names
   the service sends to no one else. For Composer, `@acme` stands for the packages
-  whose names start with `acme/`. The scopes of every file from the directory of the
+  whose names start with `acme/`, and for Python those that start with `acme-`, which
+  are not checked for malware either. The scopes of every file from the directory of the
   lockfile up to the root of the repository count. These packages count as not checked, so do
   not combine them with `fail-on-unchecked-vulnerabilities`. The step fails when
   the file is not valid JSON or a scope is not valid, because these names would
@@ -508,6 +568,9 @@ When it runs, it may send:
 - the raw contents of a supported lockfile
 - the raw contents of `package.json`
 - the raw contents of `composer.lock`, and of the `.php-version` next to it
+- the contents of a `uv.lock`, `poetry.lock` or `requirements.txt`, without the user
+  names, passwords and queries in its addresses, and of the `.python-version` next
+  to it
 - the raw contents of the Dockerfile that `dockerfile` names
 - the inferred or configured package manager
 - the metadata-check flag
@@ -527,8 +590,8 @@ If the Action reports that no lockfile or `package.json` was found:
 
 - confirm `actions/checkout` ran before the scan step
 - confirm your files exist in the checked-out workspace
-- set `working-directory`, `lockfile`, `composer-lock`, or `package-json`
-  explicitly if your files are not at the repository root
+- set `working-directory`, `lockfile`, `composer-lock`, `python-lock`, or
+  `package-json` explicitly if your files are not at the repository root
 
 ### The package manager could not be determined
 

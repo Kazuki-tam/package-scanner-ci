@@ -1,9 +1,15 @@
 import path from "node:path";
+import { type LockfileLanguage } from "../domain/lockfile.js";
 import type { PathFsDeps } from "../support/fs-deps.js";
 export declare function getTrimmedEnv(env: NodeJS.ProcessEnv, name: string): string;
 /** The service takes 4.5 MB for all files together, so a larger one can never be scanned. */
 export declare const MAX_INPUT_FILE_BYTES: number;
 export declare function readFileIfExists(filePath: string, { existsSync, readFileSync, statSync }?: PathFsDeps): string | undefined;
+/**
+ * The language of the file that `lockfile` names. With one of Composer or Python, the scan is only
+ * about that file, and about others that an input names.
+ */
+export declare function getLockfileInputLanguage(env: NodeJS.ProcessEnv, pathModule: typeof path): LockfileLanguage;
 export interface ResolveLockfileInputResult {
     content: string | undefined;
     /** Resolved manager (env override, auto-detect, or inferred from filename). */

@@ -1,10 +1,13 @@
 import fs from "node:fs";
 import { countAcceptedVulnerabilities, describeUnusedAcceptance, } from "../domain/accepted-vulnerability.js";
 import { countByEcosystem } from "../domain/ecosystem.js";
+import { describePackage, describeProblem, limitFindings, toPackageLabel, } from "../domain/finding.js";
+import { describePartialRequirements } from "../domain/lockfile.js";
+import { describePrivateCheck, listPrivatePackages, } from "../domain/private-package.js";
 import { describeOutdatedRuntimes } from "../domain/runtime.js";
 import { countVulnerabilitiesBySeverity, VULNERABILITY_SEVERITY_ORDER, } from "../domain/vulnerability.js";
 import { toSafeMarkdownText } from "./safe-text.js";
-export { countVulnerabilitiesAtOrAboveSeverity, countVulnerabilitiesBySeverity, getVulnerabilitySeverity, normalizeVulnerabilitySeverityThreshold, VULNERABILITY_SEVERITY_ORDER, } from "../domain/vulnerability.js";
+export { countVulnerabilitiesAtOrAboveSeverity, countVulnerabilitiesBySeverity, getVulnerabilitySeverity, listVulnerabilitiesAtOrAboveSeverity, normalizeVulnerabilitySeverityThreshold, VULNERABILITY_SEVERITY_ORDER, } from "../domain/vulnerability.js";
 const ANALYSIS_ID = /^[\w.-]{1,128}$/;
 function toSafeGitHubOutputValue(name, value) {
     const stringValue = String(value);
@@ -77,7 +80,7 @@ function readNonNegativeInteger(value) {
     }
     return value;
 }
-export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityUnansweredCount, privatePackageCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, ecosystemCounts = [], outdatedRuntimes = [], failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }, { appendFileSync = fs.appendFileSync } = {}) {
+export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityUnansweredCount, privatePackages, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, ecosystemCounts = [], outdatedRuntimes = [], partialFileName, findings = [], failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }, { appendFileSync = fs.appendFileSync } = {}) {
     if (!summaryPath) {
         return;
     }
@@ -106,18 +109,26 @@ export function writeGitHubStepSummary(summaryPath, { analysisId, malwareCount, 
                 "",
             ]
             : []),
+        ...formatFindingsTable(findings),
         ...(scanUrl ? [`[Open the saved scan](${scanUrl})`, ""] : []),
-        ...(privatePackageCount > 0
+        ...(privatePackages.length > 0
             ? [
                 "> [!WARNING]",
-                `> ${privatePackageCount} packages count as private. They were only compared with the malware list.`,
+                `> ${privatePackages.length} packages count as private. ${describePrivateCheck(privatePackages)}`,
                 "",
             ]
             : []),
         ...(vulnerabilityUnansweredCount > 0
             ? [
                 "> [!WARNING]",
-                `> Vulnerabilities could not be checked for ${vulnerabilityUnansweredCount} packages, because the vulnerability database did not respond or their exact release is not known, as for a branch. Re-run the scan, and do not treat them as clean when they are still listed.`,
+                `> Vulnerabilities could not be checked for ${vulnerabilityUnansweredCount} packages, because the vulnerability database did not respond or their exact release is not known, as for a branch or a range. Re-run the scan, and do not treat them as clean when they are still listed.`,
+                "",
+            ]
+            : []),
+        ...(partialFileName
+            ? [
+                "> [!WARNING]",
+                `> ${toSafeMarkdownText(describePartialRequirements(partialFileName))}`,
                 "",
             ]
             : []),
@@ -160,7 +171,8 @@ export function parseCiAnalyzeSuccessResponse(result) {
         throw new Error("PackageScanner: response counts more vulnerabilities than it lists, so they cannot be judged.");
     }
     const vulnerabilityUncheckedCount = readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0;
-    const privatePackageNames = readPrivatePackageNames(record.packages);
+    const packages = Array.isArray(record.packages) ? record.packages : [];
+    const privatePackages = listPrivatePackages(packages);
     // Goes into the outputs, which a workflow may pass on to a shell, and into the summary.
     const analysisId = typeof record.analysisId === "string" && ANALYSIS_ID.test(record.analysisId)
         ? record.analysisId
@@ -173,25 +185,37 @@ export function parseCiAnalyzeSuccessResponse(result) {
         vulnerabilityCount,
         vulnerabilitySeverityCounts,
         vulnerabilityUncheckedCount,
-        vulnerabilityUnansweredCount: Math.max(vulnerabilityUncheckedCount - privatePackageNames.length, 0),
-        privatePackageNames,
+        vulnerabilityUnansweredCount: Math.max(vulnerabilityUncheckedCount - privatePackages.length, 0),
+        privatePackages,
+        uncheckedPackages: packages
+            .filter((entry) => entry?.vulnerabilityUnchecked === true)
+            .map(toPackageLabel),
         vulnerabilityAcceptedCount: countAcceptedVulnerabilities(vulnerabilities),
         unusedAcceptances: readArray(record.unusedAcceptances, "unusedAcceptances").map(toUnusedAcceptance),
         totalPackages: readNonNegativeInteger(summary?.total) ?? null,
-        ecosystemCounts: Array.isArray(record.ecosystems) && record.ecosystems.includes("composer")
-            ? countByEcosystem(Array.isArray(record.packages) ? record.packages : [], malware, vulnerabilities)
-            : undefined,
+        ecosystemCounts: countByEcosystem(record.ecosystems, packages, malware, vulnerabilities),
+        ecosystems: Array.isArray(record.ecosystems) ? record.ecosystems : [],
+        isPartialRequirements: record.isPartialRequirements === true,
+        assessment: record.assessment,
         outdatedRuntimes: describeOutdatedRuntimes(record.runtime),
     };
 }
-/** Only for an explanation, so a list of another shape is no reason to fail. */
-function readPrivatePackageNames(packages) {
-    const entries = Array.isArray(packages)
-        ? packages
-        : [];
-    return entries
-        .filter((entry) => entry?.isPrivate === true)
-        .map((entry) => String(entry?.name ?? ""));
+/** What fails the step or is malware, with the next step for each. */
+function formatFindingsTable(findings) {
+    if (findings.length === 0) {
+        return [];
+    }
+    const { listed, remaining } = limitFindings(findings);
+    return [
+        "| Package | Finding | Next step |",
+        "| --- | --- | --- |",
+        ...listed.map((finding) => {
+            const cells = [describePackage(finding), describeProblem(finding), finding.nextStep];
+            return `| ${cells.map(toSafeMarkdownText).join(" | ")} |`;
+        }),
+        "",
+        ...(remaining > 0 ? [`And ${remaining} more packages.`, ""] : []),
+    ];
 }
 function asOptionalRecord(value) {
     if (value == null) {

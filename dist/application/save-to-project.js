@@ -16,7 +16,7 @@ function formatNotSavedWarning(reason, { isCertain = true } = {}) {
  * Scans and saves in one request. Returns undefined when there is no result to use, and the scan
  * then has to be made without saving.
  */
-export async function scanAndSave({ env, fetchImpl, body, project, projectProblem, timeoutMs, writeStdout, }) {
+export async function scanAndSave({ env, fetchImpl, body, project, projectProblem, timeoutMs, isFinalRefusal, writeStdout, }) {
     const event = env.GITHUB_EVENT_NAME ?? "";
     if (!SAVED_EVENTS.has(event)) {
         writeStdout(`PackageScanner: runs for ${toSafeLogText(event) || "an unknown event"} are checked, but not saved to the project`);
@@ -44,6 +44,9 @@ export async function scanAndSave({ env, fetchImpl, body, project, projectProble
         if (response.ok) {
             // Throws when it holds no result, so that the scan is made without saving.
             parseCiAnalyzeSuccessResponse(parseJsonResponseText(response.text));
+            return response;
+        }
+        if (isFinalRefusal?.(response)) {
             return response;
         }
         reason = `The service answered with status ${response.status}.`;

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { isLockfileName } from "../domain/lockfile.js";
+import { isLockfileName, REQUIREMENTS_FILE } from "../domain/lockfile.js";
 import { parseProjectFile, PROJECT_FILE, type ProjectFile } from "../domain/project-file.js";
 import type { FsReadDeps, PathFsDeps } from "../support/fs-deps.js";
 import { readFileIfExists } from "./action-inputs.js";
@@ -30,7 +30,11 @@ export function resolveProjectFile(
     readdirSync = fs.readdirSync,
     realpathSync = defaultRealpathSync,
     pathModule = path,
-  }: PathFsDeps = {},
+    hasRequirements = false,
+  }: PathFsDeps & {
+    /** The app has a requirements.txt, so another one can be that of an app like it. */
+    hasRequirements?: boolean;
+  } = {},
 ): ResolvedProject {
   // The working directory is a real path, so the workspace has to be one to compare them.
   const root = tryRealpathSync(workspace, realpathSync) || workspace;
@@ -59,7 +63,7 @@ export function resolveProjectFile(
     return {
       project: undefined,
       privateScopes: scopes,
-      problem: `The ${PROJECT_FILE} files for the two lockfiles do not name the same project.`,
+      problem: `The ${PROJECT_FILE} files for the lockfiles do not name the same project.`,
     };
   }
 
@@ -67,7 +71,13 @@ export function resolveProjectFile(
     // A file next to a lockfile is about that app. One above can be meant for any app below it.
     const other = appDirectories.includes(directory)
       ? undefined
-      : findOtherLockfile(directory, appDirectories, readdirSync, pathModule);
+      : findOtherLockfile(
+          directory,
+          appDirectories,
+          (name) => isLockfileName(name) || (hasRequirements && name === REQUIREMENTS_FILE),
+          readdirSync,
+          pathModule,
+        );
 
     if (other) {
       return {
@@ -99,12 +109,20 @@ function listDirectoriesUpTo(root: string, directory: string, pathModule: typeof
 }
 
 /** Hold the lockfiles of packages, which are no apps of the repository. */
-const SKIPPED_DIRECTORIES = new Set([".git", "node_modules", "vendor"]);
+const SKIPPED_DIRECTORIES = new Set([
+  ".git",
+  ".venv",
+  "node_modules",
+  "site-packages",
+  "vendor",
+  "venv",
+]);
 
 /** Finds a lockfile in the directory or below it that is not one of the app. */
 function findOtherLockfile(
   directory: string,
   appDirectories: string[],
+  isLockfile: (fileName: string) => boolean,
   readdirSync: NonNullable<FsReadDeps["readdirSync"]>,
   pathModule: typeof path,
 ): string | undefined {
@@ -122,11 +140,7 @@ function findOtherLockfile(
     for (const entry of entries) {
       if (entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name)) {
         pending.push(pathModule.join(current, entry.name));
-      } else if (
-        entry.isFile() &&
-        isLockfileName(entry.name) &&
-        !appDirectories.includes(current)
-      ) {
+      } else if (entry.isFile() && isLockfile(entry.name) && !appDirectories.includes(current)) {
         return pathModule.join(current, entry.name);
       }
     }

@@ -424,7 +424,11 @@ describe("package-scanner action helper", () => {
       },
       vulnerabilityUncheckedCount: 0,
       vulnerabilityUnansweredCount: 0,
-      privatePackageNames: [],
+      privatePackages: [],
+      uncheckedPackages: [],
+      ecosystems: [],
+      isPartialRequirements: false,
+      assessment: undefined,
       vulnerabilityAcceptedCount: 0,
       unusedAcceptances: [],
       totalPackages: 4,
@@ -1097,7 +1101,7 @@ describe("package-scanner action helper", () => {
 
       expect(result?.vulnerabilityUncheckedCount).toBe(3);
       expect(stdout).toEqual([
-        "::warning title=PackageScanner::Vulnerabilities could not be checked for 3 of 12 packages, because the vulnerability database did not respond or their exact release is not known, as for a branch. Re-run the scan, and do not treat them as clean when they are still listed.",
+        "::warning title=PackageScanner::Vulnerabilities could not be checked for 3 of 12 packages, because the vulnerability database did not respond or their exact release is not known, as for a branch or a range. Re-run the scan, and do not treat them as clean when they are still listed.",
       ]);
       expect(writes).toContainEqual({
         path: "/tmp/github-output.txt",
@@ -1129,7 +1133,7 @@ describe("package-scanner action helper", () => {
       );
 
       expect(error?.message).toBe("PackageScanner: malicious packages detected: 1");
-      expect(stdout).toHaveLength(1);
+      expect(stdout.filter((line) => line.startsWith("::warning"))).toHaveLength(1);
     });
 
     it("stays quiet and passes when every package was checked", async () => {

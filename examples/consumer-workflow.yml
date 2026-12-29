@@ -11,6 +11,10 @@ on:
       - "bun.lock"
       - "composer.lock"
       - ".php-version"
+      - "uv.lock"
+      - "poetry.lock"
+      - "requirements.txt"
+      - ".python-version"
       - ".github/accepted-vulnerabilities.json"
   push:
     branches:

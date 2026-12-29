@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { COMPOSER_LOCKFILE, detectLockfile, inferManagerFromFilename, normalizePackageManager, } from "../domain/lockfile.js";
+import { COMPOSER_LOCKFILE, detectLockfile, getLockfileLanguage, inferManagerFromFilename, normalizePackageManager, } from "../domain/lockfile.js";
 import { defaultRealpathSync, resolveWorkspaceFilePath, resolveWorkspaceScopedPath, } from "./workspace-paths.js";
 export function getTrimmedEnv(env, name) {
     return (env[name] || "").trim();
@@ -19,14 +19,16 @@ export function readFileIfExists(filePath, { existsSync = fs.existsSync, readFil
     }
     return readFileSync(filePath, "utf8");
 }
-/** Whether `lockfile` names a composer.lock. The scan is then about PHP only. */
-function isComposerOnly(env, pathModule) {
-    const lockfileInput = getTrimmedEnv(env, "PACKAGE_SCANNER_LOCKFILE");
-    return pathModule.basename(lockfileInput).toLowerCase() === COMPOSER_LOCKFILE;
+/**
+ * The language of the file that `lockfile` names. With one of Composer or Python, the scan is only
+ * about that file, and about others that an input names.
+ */
+export function getLockfileInputLanguage(env, pathModule) {
+    return getLockfileLanguage(pathModule.basename(getTrimmedEnv(env, "PACKAGE_SCANNER_LOCKFILE")));
 }
 /** Reads the lockfile of npm, pnpm, Yarn, or Bun. */
 export function resolveLockfileInput(dir, env, { existsSync = fs.existsSync, readFileSync = fs.readFileSync, realpathSync = defaultRealpathSync, pathModule = path, } = {}) {
-    if (isComposerOnly(env, pathModule)) {
+    if (getLockfileInputLanguage(env, pathModule) !== "npm") {
         return { content: undefined, manager: undefined };
     }
     const lockfileInput = getTrimmedEnv(env, "PACKAGE_SCANNER_LOCKFILE");
@@ -62,9 +64,13 @@ export function resolveLockfileInput(dir, env, { existsSync = fs.existsSync, rea
 export function resolveComposerInput(dir, env, { existsSync = fs.existsSync, readFileSync = fs.readFileSync, realpathSync = defaultRealpathSync, pathModule = path, } = {}) {
     const composerInput = getTrimmedEnv(env, "PACKAGE_SCANNER_COMPOSER_LOCK");
     const lockfileInput = getTrimmedEnv(env, "PACKAGE_SCANNER_LOCKFILE");
-    const isLockfileComposer = isComposerOnly(env, pathModule);
+    const lockfileLanguage = getLockfileInputLanguage(env, pathModule);
+    const isLockfileComposer = lockfileLanguage === "composer";
     if (composerInput && isLockfileComposer) {
         throw new Error("PackageScanner: lockfile and composer-lock both name a composer.lock. Set only one of them.");
+    }
+    if (!composerInput && lockfileLanguage === "python") {
+        return undefined;
     }
     const namedPath = composerInput || (isLockfileComposer ? lockfileInput : "");
     const relativePath = namedPath || pathModule.join(pathModule.dirname(lockfileInput), COMPOSER_LOCKFILE);
@@ -108,7 +114,7 @@ export function resolveDockerfileInput(dir, env, { existsSync = fs.existsSync, r
 }
 export function resolvePackageJsonInput(dir, env, { existsSync = fs.existsSync, readFileSync = fs.readFileSync, realpathSync = defaultRealpathSync, pathModule = path, } = {}) {
     const namedPath = getTrimmedEnv(env, "PACKAGE_SCANNER_PACKAGE_JSON");
-    if (!namedPath && isComposerOnly(env, pathModule)) {
+    if (!namedPath && getLockfileInputLanguage(env, pathModule) !== "npm") {
         return undefined;
     }
     const packageJsonInput = namedPath || "package.json";

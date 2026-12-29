@@ -7,6 +7,39 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-29
+
+### Added
+
+- Python: a `uv.lock`, `poetry.lock` or `requirements.txt` next to the lockfile of npm,
+  or in `working-directory`, is now checked for known malware and vulnerabilities
+  without any setting. A repository that has one can therefore fail for findings that
+  were not reported before. All languages are checked in one request and make one
+  result
+- `python-lock` input for a file of Python in another directory or with another name.
+  Set `lockfile` to it to scan only the Python packages
+- a workflow warning and a job summary entry when a `requirements.txt` seems to name
+  only the direct dependencies, and when the declared version of Python needs an
+  update. It comes from the `.python-version` next to the file, and from a Dockerfile
+- the log and the job summary name the packages that fail the step, malware first,
+  with the next step for each: which release to use, what brings the package in, and
+  which release never to install. The rules for malware and vulnerabilities that the
+  service gives to agents follow, so that an agent can act on a failed run. The error
+  annotations name the packages too
+
+### Changed
+
+- `save-to-project` counts a `uv.lock` and a `poetry.lock` as the lockfile of an app.
+  When one is in or below the directory of a `.package-scanner.json` above the scanned
+  app, the scan is checked but not saved, with a warning. Put a file next to the
+  lockfile of each app
+- the message for a request that the service refuses has the error code
+
+### Security
+
+- user names, passwords and queries are removed from the addresses in a file of
+  Python before it is sent
+
 ### Documentation
 
 - explain that PackageScanner checks saved scans again every day, so a scheduled
@@ -214,7 +247,8 @@ is unchanged.
   `https://www.package-scanner.dev`
 - sanitize API-derived values before writing them to `GITHUB_STEP_SUMMARY`
 
-[Unreleased]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.4.1...HEAD
+[Unreleased]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.2.1...v1.3.0

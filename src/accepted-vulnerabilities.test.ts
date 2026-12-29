@@ -266,7 +266,7 @@ describe("accepted vulnerabilities", () => {
       });
 
       expect(error).toContain("blocking vulnerabilities");
-      expect(stdout).toEqual([
+      expect(stdout.filter((line) => line.startsWith("::warning"))).toEqual([
         "::warning title=PackageScanner::Some accepted-vulnerabilities entries had no effect: GHSA-aaaa-bbbb-cccc (example) expired on 2026-01-31, so its findings count again; CVE-2026-0001 matched no finding and can be removed.",
       ]);
       expect(summary).toContain("> Some accepted-vulnerabilities entries had no effect:\n>\n> - ");

@@ -30,6 +30,8 @@ export interface CreateRequestBodyInput {
   packageJsonContent?: string;
   composerLockContent?: string;
   phpVersionContent?: string;
+  pythonLockContent?: string;
+  pythonVersionContent?: string;
   dockerfileContent?: string;
   enableMetadataCheck?: boolean;
   acceptedVulnerabilities?: unknown[];
@@ -58,12 +60,14 @@ export function createRequestBody({
   packageJsonContent,
   composerLockContent,
   phpVersionContent,
+  pythonLockContent,
+  pythonVersionContent,
   dockerfileContent,
   enableMetadataCheck = false,
   acceptedVulnerabilities = [],
   privateScopes = [],
 }: CreateRequestBodyInput): Record<string, unknown> {
-  if (!lockfileContent && !packageJsonContent && !composerLockContent) {
+  if (!lockfileContent && !packageJsonContent && !composerLockContent && !pythonLockContent) {
     throw new Error(
       "PackageScanner: no lockfile or package.json found. Commit a lockfile or package.json, or set inputs.",
     );
@@ -100,6 +104,14 @@ export function createRequestBody({
 
   if (phpVersionContent) {
     body.phpVersionContent = phpVersionContent;
+  }
+
+  if (pythonLockContent) {
+    body.pythonLockContent = pythonLockContent;
+  }
+
+  if (pythonVersionContent) {
+    body.pythonVersionContent = pythonVersionContent;
   }
 
   if (dockerfileContent) {
@@ -183,6 +195,11 @@ export function parseJsonResponseText(text: string): unknown {
   }
 }
 
+const ERROR_HINTS: Record<string, string | undefined> = {
+  INVALID_PYTHON_FILE:
+    " The file of Python must be a uv.lock, a poetry.lock, or a requirements.txt that names packages itself.",
+};
+
 const ACCEPTED_VULNERABILITIES_PATH = "options.acceptedVulnerabilities";
 const MAX_LISTED_ISSUES = 10;
 
@@ -206,9 +223,34 @@ function readAcceptedVulnerabilityIssues(response: unknown): string[] {
   );
 }
 
+/** The code of an error response. Only one of the usual form, because it goes into the log. */
+function readErrorCode(response: unknown): string | undefined {
+  const code = (response as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^[A-Z][A-Z_]{0,63}$/.test(code) ? code : undefined;
+}
+
+/** Whether the service could not read the file of Python, and nothing else was wrong before. */
+export function isPythonFileRefused({ status, text }: AnalyzeResponse): boolean {
+  if (status !== 400) {
+    return false;
+  }
+
+  try {
+    const response = JSON.parse(text) as { details?: { manager?: unknown } } | null;
+    const code = readErrorCode(response);
+    return (
+      code === "INVALID_PYTHON_FILE" ||
+      (code === "INVALID_LOCKFILE" && response?.details?.manager === "pip")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function createRequestFailedMessage(status: number, responseText: string): string {
   try {
-    const issues = readAcceptedVulnerabilityIssues(parseJsonResponseText(responseText));
+    const response = parseJsonResponseText(responseText);
+    const issues = readAcceptedVulnerabilityIssues(response);
 
     if (issues.length > 0) {
       const listed = issues.slice(0, MAX_LISTED_ISSUES);
@@ -217,7 +259,9 @@ export function createRequestFailedMessage(status: number, responseText: string)
       return `PackageScanner: the accepted-vulnerabilities list was rejected (${status}): ${listed.join("; ")}${remaining > 0 ? `; and ${remaining} more` : ""}`;
     }
 
-    return `PackageScanner: request failed (${status}) with JSON response.`;
+    const code = readErrorCode(response);
+
+    return `PackageScanner: request failed (${status}) with JSON response.${code ? ` Error code: ${code}.` : ""}${ERROR_HINTS[code ?? ""] ?? ""}`;
   } catch {
     return `PackageScanner: request failed (${status}) with non-JSON response.`;
   }

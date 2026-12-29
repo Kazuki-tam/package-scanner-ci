@@ -14,7 +14,7 @@ export function normalizePackageManager(value) {
     if (PACKAGE_MANAGERS.includes(normalized)) {
         return normalized;
     }
-    throw new Error("PackageScanner: package-manager must be npm, pnpm, yarn, or bun.");
+    throw new Error("PackageScanner: package-manager must be npm, pnpm, yarn, or bun. composer.lock and the files of Python need none.");
 }
 /**
  * Single source of truth: lockfile basename → manager, and auto-detect order
@@ -29,9 +29,34 @@ export const LOCKFILE_CANDIDATES = [
 ];
 /** Has a field of its own in the request, so that it can go along with a lockfile of npm. */
 export const COMPOSER_LOCKFILE = "composer.lock";
-/** Whether the file is the lockfile of an app, on its own or next to others. */
+/** People also write it by hand, and keep one for their docs or tools. */
+export const REQUIREMENTS_FILE = "requirements.txt";
+/**
+ * The files of Python that are looked for, in this order. Like the one of Composer, they have a
+ * field of their own in the request.
+ */
+export const PYTHON_LOCKFILES = ["uv.lock", "poetry.lock", REQUIREMENTS_FILE];
+/** Also matches names such as `requirements-dev.txt` or `requirements.lock`. */
+const PYTHON_LOCKFILE_NAME = /^(?:uv\.lock|poetry\.lock|(?:[^/\\]*[._-])?requirements[^/\\]*\.(?:txt|lock))$/i;
+export function describePartialRequirements(fileName) {
+    return `${fileName} seems to name only the direct dependencies, so what they bring in was not checked. Commit a uv.lock or a poetry.lock, or a file made by "uv export" or pip-compile.`;
+}
+/** Which language a lockfile is for. A name that nobody knows is left to the package manager. */
+export function getLockfileLanguage(fileName) {
+    if (fileName.toLowerCase() === COMPOSER_LOCKFILE) {
+        return "composer";
+    }
+    return PYTHON_LOCKFILE_NAME.test(fileName) ? "python" : "npm";
+}
+/**
+ * Whether the file is the lockfile of an app, on its own or next to others. A requirements.txt can
+ * be about anything, so it is none here.
+ */
 export function isLockfileName(fileName) {
-    return fileName === COMPOSER_LOCKFILE || inferManagerFromFilename(fileName) !== "";
+    return (fileName === COMPOSER_LOCKFILE ||
+        fileName === "uv.lock" ||
+        fileName === "poetry.lock" ||
+        inferManagerFromFilename(fileName) !== "");
 }
 /** Alias for {@link LOCKFILE_CANDIDATES} (same array). */
 export const LOCKFILE_DETECTION_ORDER = LOCKFILE_CANDIDATES;

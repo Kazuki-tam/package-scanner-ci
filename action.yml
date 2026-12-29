@@ -1,5 +1,5 @@
 name: "PackageScanner analyze"
-description: "Scan npm and Composer (PHP) dependencies. Sends package.json and/or lockfiles to the PackageScanner hosted API (POST /api/ci/analyze)."
+description: "Scan npm, Composer (PHP) and PyPI (Python) dependencies. Sends package.json and/or lockfiles to the PackageScanner hosted API (POST /api/ci/analyze)."
 branding:
   icon: "shield"
   color: "blue"
@@ -10,7 +10,7 @@ inputs:
     required: false
     default: "."
   lockfile:
-    description: "Path to a lockfile relative to working-directory. If omitted, auto-detects package-lock.json, pnpm-lock.yaml, pnpm-lock.yml, yarn.lock, or bun.lock. Set it to a composer.lock to scan only that file, without package.json."
+    description: "Path to a lockfile relative to working-directory. If omitted, auto-detects package-lock.json, pnpm-lock.yaml, pnpm-lock.yml, yarn.lock, or bun.lock. Set it to a composer.lock, or to a uv.lock, poetry.lock or requirements.txt, to scan only that file, without package.json."
     required: false
     default: ""
   package-json:
@@ -21,8 +21,12 @@ inputs:
     description: "Path to a composer.lock relative to working-directory. If omitted, the one next to the lockfile, or in working-directory, is scanned too when it exists. A .php-version next to it is sent along."
     required: false
     default: ""
+  python-lock:
+    description: "Path to a uv.lock, poetry.lock or requirements.txt relative to working-directory. If omitted, the first of them next to the lockfile, or in working-directory, is scanned too when it exists. A .python-version next to it is sent along. User names, passwords and queries are removed from the addresses in the file before it is sent."
+    required: false
+    default: ""
   dockerfile:
-    description: "Path to a Dockerfile relative to working-directory, to check the versions of PHP and Node.js in its base images. Never sent unless set. Check that it holds no secrets."
+    description: "Path to a Dockerfile relative to working-directory, to check the versions of Node.js, PHP and Python in its base images. Never sent unless set. Check that it holds no secrets."
     required: false
     default: ""
   package-manager:
@@ -100,6 +104,7 @@ runs:
         PACKAGE_SCANNER_LOCKFILE: ${{ inputs.lockfile }}
         PACKAGE_SCANNER_PACKAGE_JSON: ${{ inputs.package-json }}
         PACKAGE_SCANNER_COMPOSER_LOCK: ${{ inputs.composer-lock }}
+        PACKAGE_SCANNER_PYTHON_LOCK: ${{ inputs.python-lock }}
         PACKAGE_SCANNER_DOCKERFILE: ${{ inputs.dockerfile }}
         PACKAGE_SCANNER_PACKAGE_MANAGER: ${{ inputs.package-manager }}
         PACKAGE_SCANNER_FAIL_ON_MALWARE: ${{ inputs.fail-on-malware }}
