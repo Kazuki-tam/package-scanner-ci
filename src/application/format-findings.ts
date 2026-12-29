@@ -56,7 +56,9 @@ export function formatFindings({
       `::${isBlocking ? "error" : "warning"} title=PackageScanner::${toSafeWorkflowCommandText(headline)} The log and the job summary tell the next steps.`,
       ...listed.flatMap((finding) => [
         `- ${toSafeLogText(formatFinding(finding))}`,
-        ...finding.sources.map(({ name, url }) => `  ${toSafeLogText(`${name}: ${url}`)}`),
+        ...finding.sources.flatMap(({ name, url }) =>
+          url ? [`  ${toSafeLogText(`${name}: ${url}`)}`] : [],
+        ),
       ]),
       ...(remaining > 0 ? [`- and ${remaining} more packages`] : []),
       ...HANDLING_LABELS.flatMap(([field, label]) =>

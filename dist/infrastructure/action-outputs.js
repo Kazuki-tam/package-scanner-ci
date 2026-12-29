@@ -213,7 +213,7 @@ function formatFindingsTable(findings) {
         ...listed.map((finding) => {
             const cells = [describePackage(finding), describeProblem(finding), finding.nextStep];
             const [name, problem, nextStep] = cells.map(toSafeMarkdownText);
-            const links = finding.sources.map((source) => ` [${toSafeMarkdownText(source.name)}](${source.url})`);
+            const links = finding.sources.flatMap(({ name: sourceName, url }) => url ? [` [${toSafeMarkdownText(sourceName)}](${url})`] : []);
             return `| ${name} | ${problem}${links.join("")} | ${nextStep} |`;
         }),
         "",

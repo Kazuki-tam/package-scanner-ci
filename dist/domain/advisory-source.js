@@ -1,5 +1,5 @@
 /** Leaves out everything that could end a link in Markdown. */
-const URL_FORM = /^https:\/\/[\w.-]+\/[\w\-./%]{0,300}$/;
+const URL_FORM = /^https:\/\/[\w.-]+\/[\w\-./%?=&]{0,300}$/;
 const MAX_TEXT_LENGTH = 2000;
 function toFields(value) {
     return typeof value === "object" && value !== null ? value : {};
@@ -12,14 +12,14 @@ function toUrl(value) {
 }
 /** Returns undefined for a finding of OSV, which has none. */
 export function readSource(vulnerability) {
-    const source = toFields(toFields(vulnerability).source);
-    const url = toUrl(source.url);
-    if (!url) {
+    const { source: value } = toFields(vulnerability);
+    if (typeof value !== "object" || value === null) {
         return undefined;
     }
+    const source = toFields(value);
     return {
         name: toText(source.name) ?? "Source",
-        url,
+        url: toUrl(source.url),
         notices: (Array.isArray(source.notices) ? source.notices : []).flatMap((value) => {
             const notice = toFields(value);
             const text = toText(notice.text);

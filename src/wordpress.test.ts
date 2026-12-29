@@ -9,7 +9,8 @@ import { runPackageScannerAction } from "./index.js";
 const PLUGINS = '[{"name":"contact-form-7","status":"active","version":"5.3.1"}]';
 const THEMES = '[{"name":"astra","status":"active","version":"4.6.9"}]';
 const FORM = { version: "5.3.1", ecosystem: "wordpress-plugins" };
-const RECORD = "https://www.wordfence.com/threat-intel/vulnerabilities/wordpress-plugins/x/upload";
+const RECORD =
+  "https://www.wordfence.com/threat-intel/vulnerabilities/wordpress-plugins/x/upload?source=api-prod";
 const NOTICES = [
   {
     text: "Copyright 2012-2026 Defiant Inc.",
@@ -217,7 +218,11 @@ describe("a vulnerable plugin", () => {
   it("does not put an unusual address into a link", async () => {
     write("wp-plugins.json", PLUGINS);
     answer.vulnerabilities = [
-      find("CVE-1", { name: "x", url: "https://x.example/a) [b](https://evil.example/" }),
+      find("CVE-1", {
+        name: "x",
+        url: "https://x.example/a) [b](https://evil.example/",
+        notices: [{ text: "Still shown" }],
+      }),
       find("CVE-2", { url: RECORD, notices: [null, { text: 3 }, { text: "a\n::error::b" }] }),
     ];
 
@@ -225,6 +230,10 @@ describe("a vulnerable plugin", () => {
       "blocking vulnerabilities",
     );
     expect(readSummary()).not.toContain("evil");
-    expect(log.slice(-2)).toEqual([`  Source: ${RECORD}`, "  Notice of Source: a ::error::b"]);
+    expect(log.slice(-3)).toEqual([
+      `  Source: ${RECORD}`,
+      "  Notice of x: Still shown",
+      "  Notice of Source: a ::error::b",
+    ]);
   });
 });
