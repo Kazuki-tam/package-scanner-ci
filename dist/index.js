@@ -5,6 +5,7 @@
  */
 export { LOCKFILE_CANDIDATES, LOCKFILE_DETECTION_ORDER, detectLockfile, inferManagerFromFilename, normalizePackageManager, } from "./domain/lockfile.js";
 export { getTrimmedEnv, readFileIfExists, resolveAcceptedVulnerabilitiesInput, resolveComposerInput, resolveDockerfileInput, resolveLockfileInput, resolvePackageJsonInput, resolveWorkingDirectory, } from "./infrastructure/action-inputs.js";
+export { resolvePythonInput } from "./infrastructure/python-input.js";
 export { resolveProjectFile } from "./infrastructure/project-file-input.js";
 export { ANALYZE_REQUEST_TIMEOUT_MS, createRequestFailedMessage, DEFAULT_API_BASE_URL, createRequestBody, getApiUrl, parseJsonResponseText, postAnalyzeRequest, } from "./infrastructure/ci-api.js";
 export { countVulnerabilitiesAtOrAboveSeverity, countVulnerabilitiesBySeverity, getVulnerabilitySeverity, normalizeVulnerabilitySeverityThreshold, parseCiAnalyzeSuccessResponse, VULNERABILITY_SEVERITY_ORDER, writeGitHubOutputs, writeGitHubStepSummary, } from "./infrastructure/action-outputs.js";

@@ -22,15 +22,16 @@
 
 この Action は Composite Action であり、次を行います。
 
-- チェックアウト済み workspace から `package.json`、対応ロックファイル、`composer.lock` を解決する
+- チェックアウト済み workspace から `package.json`、対応ロックファイル、`composer.lock`、Python のファイルを解決する
 - PackageScanner サービス向けの JSON リクエストを組み立てる
 - HTTPS `POST` で送信する
 - 要約値を GitHub Actions outputs に書き込む
+- step を失敗させたパッケージと、次にすることを、ログと job summary に書き込む
 - 必要に応じて、マルウェア検出時に step を失敗させる
 
 この Action 自体はローカルでパッケージ解析を行いません。
 
-この Action は、npm と Composer のパッケージの検出結果を扱います。outputs の件数と step の失敗条件では、両者を区別しません。サービスは、指定されている PHP と Node.js のバージョンも調べます（レスポンスの `runtime`）。更新が必要なものは、workflow の警告と job summary で知らせます。outputs は変わらず、step の失敗条件にもなりません。パッケージマネージャー自体の結果（`packageManagers`）は使いません。
+この Action は、npm、Composer、PyPI のパッケージの検出結果を扱います。outputs の件数と step の失敗条件では、これらを区別しません。サービスは、指定されている Node.js、PHP、Python のバージョンも調べます（レスポンスの `runtime`）。更新が必要なものは、workflow の警告と job summary で知らせます。outputs は変わらず、step の失敗条件にもなりません。パッケージマネージャー自体の結果（`packageManagers`）は使いません。
 
 ## 3. 対応ファイル
 
@@ -43,11 +44,13 @@
 - `yarn.lock`
 - `bun.lock`
 - `composer.lock` と、同じ場所にある `.php-version`
+- `uv.lock`、`poetry.lock`、`requirements.txt` のどれかと、同じ場所にある `.python-version`
 - Dockerfile（`dockerfile` で指定した場合だけ）
 
 非対応:
 
 - `bun.lockb`
+- `pyproject.toml`、`Pipfile.lock`、`pdm.lock`、`pylock.toml`
 
 npm、pnpm、Yarn、Bun のロックファイルの自動検出順:
 
@@ -63,9 +66,12 @@ npm、pnpm、Yarn、Bun のロックファイルの自動検出順:
 - `package-json` を省略した場合、`working-directory` に `package.json` が存在すればそれを読み取ります。
 - `composer-lock` を省略した場合、`lockfile` と同じディレクトリに（`lockfile` も省略した場合は `working-directory` に）`composer.lock` が存在すればそれを読み取ります。npm のファイルと一緒に、1 回のリクエストで送信します。
 - `lockfile` に `composer.lock` を指定した場合、そのファイルだけをスキャンします。`package.json` は、`package-json` を指定した場合だけ読み取ります。
+- `python-lock` を省略した場合、`lockfile` と同じディレクトリ（`lockfile` も省略した場合は `working-directory`）で `uv.lock`、`poetry.lock`、`requirements.txt` をこの順に探し、最初に見つかった 1 つを読み取ります。`python-lock` には、`requirements/prod.txt` のように別の名前のファイルも指定できます。
+- `lockfile` に `uv.lock`、`poetry.lock`、または `requirements.txt` や `requirements-dev.txt` のようなファイルを指定した場合、そのファイルだけをスキャンします。ほかのファイルは、input で指定した場合だけ読み取ります。
+- input で指定していない `requirements.txt` は、項目が 1 つもなければ使いません。サービスが読めなかった場合は、警告を出し、そのファイルを除いてスキャンします。ほかに調べるファイルがなければ、step は失敗します。
 - `composer.json` は読み取りません。
-- Action の実行には、`package.json` または対応ロックファイルのいずれか少なくとも 1 つが必要です。
-- `working-directory`、`lockfile`、`package-json`、`composer-lock`、`dockerfile`、`accepted-vulnerabilities` は GitHub workspace 内に解決される必要があります。絶対パスや workspace 外へのパストラバーサルは拒否されます。
+- Action の実行には、`package.json`、対応ロックファイル、Python のファイルのうち、少なくとも 1 つが必要です。
+- `working-directory`、`lockfile`、`package-json`、`composer-lock`、`python-lock`、`dockerfile`、`accepted-vulnerabilities` は GitHub workspace 内に解決される必要があります。絶対パスや workspace 外へのパストラバーサルは拒否されます。
 
 ## 4. 実行要件
 
@@ -78,20 +84,21 @@ npm、pnpm、Yarn、Bun のロックファイルの自動検出順:
 
 次の inputs は `action.yml` で定義されており、Action の公開インターフェースの一部です。
 
-| Name                                | Type                                         | Required | Default   | Description                                                                                                                        |
-| ----------------------------------- | -------------------------------------------- | -------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `working-directory`                 | string                                       | No       | `.`       | `lockfile` と `package.json` を解決する基準ディレクトリです。                                                                      |
-| `lockfile`                          | string                                       | No       | `""`      | `working-directory` からの相対パスで指定するロックファイルです。未指定時は自動検出されます。                                       |
-| `package-json`                      | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する `package.json` です。未指定時は `package.json` を使います。                           |
-| `composer-lock`                     | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する `composer.lock` です。未指定時は、ロックファイルと同じ場所にあるものを使います。      |
-| `dockerfile`                        | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する Dockerfile です。PHP と Node.js のバージョンを調べます。指定しなければ送信しません。  |
-| `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | ロックファイル名から package manager を推定できない場合の任意の上書き指定です。                                                    |
-| `fail-on-malware`                   | string                                       | No       | `"true"`  | `"false"` を指定すると、マルウェア検出時も step は成功のままになります。                                                           |
-| `fail-on-vulnerability-severity`    | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | step を失敗させる最小の脆弱性重大度です。`high` は `high` と `critical` を意味します。                                             |
-| `fail-on-unchecked-vulnerabilities` | string                                       | No       | `"false"` | `"true"` を指定すると、脆弱性を確認できなかったパッケージがあるときに step が失敗します。それ以外は警告だけを出します。            |
-| `accepted-vulnerabilities`          | string                                       | No       | `""`      | 受け入れた脆弱性の一覧を書いた JSON ファイルの、`working-directory` からの相対パスです。受け入れた脆弱性では step が失敗しません。 |
-| `enable-metadata-check`             | string                                       | No       | `"false"` | `"true"` を指定すると追加の npm metadata check を要求します。`package.json` が必要です。                                           |
-| `save-to-project`                   | string                                       | No       | `"false"` | `"true"` を指定すると、PackageScanner のチームのプロジェクトに結果を保存します。保存できない場合は警告だけを出します。             |
+| Name                                | Type                                         | Required | Default   | Description                                                                                                                                                        |
+| ----------------------------------- | -------------------------------------------- | -------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `working-directory`                 | string                                       | No       | `.`       | `lockfile` と `package.json` を解決する基準ディレクトリです。                                                                                                      |
+| `lockfile`                          | string                                       | No       | `""`      | `working-directory` からの相対パスで指定するロックファイルです。未指定時は自動検出されます。                                                                       |
+| `package-json`                      | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する `package.json` です。未指定時は `package.json` を使います。                                                           |
+| `composer-lock`                     | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する `composer.lock` です。未指定時は、ロックファイルと同じ場所にあるものを使います。                                      |
+| `python-lock`                       | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する `uv.lock`、`poetry.lock`、`requirements.txt` です。未指定時は、ロックファイルと同じ場所にあるものをこの順で探します。 |
+| `dockerfile`                        | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する Dockerfile です。Node.js、PHP、Python のバージョンを調べます。指定しなければ送信しません。                            |
+| `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | ロックファイル名から package manager を推定できない場合の任意の上書き指定です。                                                                                    |
+| `fail-on-malware`                   | string                                       | No       | `"true"`  | `"false"` を指定すると、マルウェア検出時も step は成功のままになります。                                                                                           |
+| `fail-on-vulnerability-severity`    | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | step を失敗させる最小の脆弱性重大度です。`high` は `high` と `critical` を意味します。                                                                             |
+| `fail-on-unchecked-vulnerabilities` | string                                       | No       | `"false"` | `"true"` を指定すると、脆弱性を確認できなかったパッケージがあるときに step が失敗します。それ以外は警告だけを出します。                                            |
+| `accepted-vulnerabilities`          | string                                       | No       | `""`      | 受け入れた脆弱性の一覧を書いた JSON ファイルの、`working-directory` からの相対パスです。受け入れた脆弱性では step が失敗しません。                                 |
+| `enable-metadata-check`             | string                                       | No       | `"false"` | `"true"` を指定すると追加の npm metadata check を要求します。`package.json` が必要です。                                                                           |
+| `save-to-project`                   | string                                       | No       | `"false"` | `"true"` を指定すると、PackageScanner のチームのプロジェクトに結果を保存します。保存できない場合は警告だけを出します。                                             |
 
 ## 6. 公開 Outputs
 
@@ -118,7 +125,8 @@ npm、pnpm、Yarn、Bun のロックファイルの自動検出順:
 - `vulnerability-unchecked-count` は、脆弱性データベースから回答を得られなかったパッケージの件数です。`vulnerability-count` には含まれません。1 件以上ある場合、Action は workflow の警告も出します。
 - `vulnerability-accepted-count` は、返却された脆弱性のうち、サービスが受け入れ済みと示したものの件数です。`vulnerability-count` と重大度別件数にも含まれます。
 - 重大度別件数は正規化済みの脆弱性重大度から算出されます。
-- `GITHUB_STEP_SUMMARY` が利用可能な場合は、人が読みやすい CI 出力として Markdown の要約表も書き込みます。`composer.lock` を含むスキャンでは、npm と Composer の件数を分けた表も加えます。
+- `GITHUB_STEP_SUMMARY` が利用可能な場合は、人が読みやすい CI 出力として Markdown の要約表も書き込みます。`composer.lock` か Python のファイルを含むスキャンでは、npm、Composer、PyPI の件数を分けた表も加えます。
+- ログと job summary には、マルウェアと、step を失敗させた脆弱性を、パッケージごとの次にすることと一緒に、それぞれ 20 パッケージまで出します。文面はリリースごとに変わることがあるため、スクリプトでは outputs を使ってください。
 
 ## 7. Action が送信する内容
 
@@ -142,6 +150,8 @@ Accept: application/json
   "packageJsonContent": "string, optional",
   "composerLockContent": "string, optional",
   "phpVersionContent": "string, optional",
+  "pythonLockContent": "string, optional",
+  "pythonVersionContent": "string, optional",
   "dockerfileContent": "string, optional",
   "options": {
     "enableMetadataCheck": true,
@@ -171,15 +181,17 @@ Accept: application/json
 - `packageJsonContent` は、`package.json` が見つかった場合または明示指定された場合に含まれます
 - `composerLockContent` は、`composer.lock` が見つかった場合または明示指定された場合に含まれます
 - `phpVersionContent` は、その `composer.lock` と同じ場所にある `.php-version` の内容です。ファイルが存在し、空でないときに含まれます
+- `pythonLockContent` は、Python のファイルが見つかった場合または明示指定された場合に含まれます。ファイル内の URL にあるユーザー名、パスワード、クエリは取り除きます
+- `pythonVersionContent` は、そのファイルと同じ場所にある `.python-version` の内容です。ファイルが存在し、空でないときに含まれます
 - `dockerfileContent` は `dockerfile` を指定したときだけ含まれます
 - `options.enableMetadataCheck` は `enable-metadata-check: "true"` のときだけ含まれます
 - `options.acceptedVulnerabilities` は `accepted-vulnerabilities` のファイルの内容です。input が指定され、一覧が空でないときだけ含まれます
 - `options.privateScopes` は `.package-scanner.json` の値です。`save-to-project` を指定したときだけ、保存しない場合にも含まれます。ロックファイルのディレクトリから workspace までにあるすべてのファイルのスコープを合わせて使います
-- `project` は、そのうち最も近いファイルの値です。ロックファイルより上のディレクトリにあるファイルは、そのディレクトリ以下に（`node_modules` と `vendor` を除いて）ほかのロックファイルがないときだけ使います。どのプロジェクトか決められない場合は保存しません
+- `project` は、そのうち最も近いファイルの値です。ロックファイルより上のディレクトリにあるファイルは、そのディレクトリ以下に（`node_modules`、`vendor`、`.venv`、`venv`、`site-packages` を除いて）ほかのロックファイルがないときだけ使います。`requirements.txt` は、同じようなファイルを調べるスキャンのときだけ数えます。どのプロジェクトか決められない場合は保存しません
 
 送信前に Action が強制する検証ルール:
 
-- `lockfileContent`、`packageJsonContent`、`composerLockContent` のうち少なくとも 1 つが必要です
+- `lockfileContent`、`packageJsonContent`、`composerLockContent`、`pythonLockContent` のうち少なくとも 1 つが必要です
 - ロックファイルを送る場合、package manager が判明している必要があります。
   `package-manager` は大文字小文字を区別せず、`npm`、`pnpm`、`yarn`、`bun` のいずれかである必要があります。
 - `accepted-vulnerabilities` を指定した場合、ファイルが存在し、内容が JSON 配列である必要があります。各項目はサービス側で検証されます。
@@ -197,7 +209,7 @@ Accept: application/json
 
 - 各項目は `id`（アドバイザリーの ID または別名。大文字小文字は区別しない）、`reason`（1〜300 文字）、`expires`（`YYYY-MM-DD`。UTC でその日の終わりまで有効）と、任意の `package` を持ちます。`package` を省略すると、すべてのパッケージが対象になります
 - 未知の項目名、不正な値、`MAL-` で始まる ID、200 件を超える一覧は、サービスに拒否されます
-- 受け入れた脆弱性は、脆弱性による失敗の判定からだけ除外されます。マルウェアと、Node.js やパッケージマネージャー自体の問題は受け入れられません
+- 受け入れた脆弱性は、脆弱性による失敗の判定からだけ除外されます。マルウェアと、Node.js、PHP、Python、パッケージマネージャー自体の問題は受け入れられません
 - 期限切れの項目と、一致する脆弱性がなかった項目については、workflow の警告と job summary で知らせます
 - レスポンスに受け入れ済みの脆弱性も、効果がなかった項目もない場合でも、Action はそれだけでは失敗しません。一部のパッケージを確認できなかったときなど、正常な場合もあります
 - pull request では、その pull request に含まれる一覧が使われます。このファイルの変更には、CODEOWNERS などによる人のレビューが必要です
@@ -211,6 +223,7 @@ Accept: application/json
 - 対応ロックファイルの生内容
 - `package.json` の生内容
 - `composer.lock` と、同じ場所にある `.php-version` の生内容
+- `uv.lock`、`poetry.lock`、`requirements.txt` のどれかと、同じ場所にある `.python-version` の内容。ファイル内の URL にあるユーザー名、パスワード、クエリは、送る前に取り除きます
 - `dockerfile` で指定した Dockerfile の生内容
 - 推定または設定された package manager
 - metadata-check フラグ
@@ -229,8 +242,11 @@ Accept: application/json
 - `composer-lock` や `dockerfile` に指定したファイルが存在しない、または `composer.lock` かその Dockerfile が空
 - `lockfile` と `composer-lock` の両方に `composer.lock` を指定している
 - `composer.lock` を送ったのに、検査したことがレスポンスから分からない
+- `python-lock` に指定したファイルが存在しない、または Python のファイルが空（input で指定していない `requirements.txt` を除く）
+- `lockfile` と `python-lock` の両方に Python のファイルを指定している
+- Python のファイルを送ったのに、検査したことがレスポンスから分からない
 - ロックファイルはあるが package manager を判定できない
-- 対応ロックファイルも `package.json` も存在しない
+- 対応ロックファイル、Python のファイル、`package.json` のどれも存在しない
 - API が JSON または非 JSON の body を伴う非成功ステータスを返した
 - HTTP レスポンスが成功扱いでも JSON として不正だった
 - 成功レスポンスが JSON オブジェクトではない、または `malware` / `vulnerabilities` / `unusedAcceptances` が存在するのに配列ではない
@@ -248,6 +264,10 @@ Accept: application/json
 - `PackageScanner: composer.lock not found: ...`
 - `PackageScanner: composer.lock is empty: ...`
 - `PackageScanner: lockfile and composer-lock both name a composer.lock. Set only one of them.`
+- `PackageScanner: file of Python not found: ...`
+- `PackageScanner: uv.lock is empty: ...`
+- `PackageScanner: lockfile and python-lock both name a file of Python. Set only one of them.`
+- `PackageScanner: the service did not check the file of Python.`
 - `PackageScanner: dockerfile not found or empty: ...`
 - `PackageScanner: the service did not check composer.lock.`
 - `PackageScanner: could not determine package manager. Set package-manager input (npm, pnpm, yarn, or bun).`
@@ -255,10 +275,11 @@ Accept: application/json
 - `PackageScanner: working-directory must stay within the GitHub workspace.`
 - `PackageScanner: lockfile path must stay within the GitHub workspace.`
 - `PackageScanner: request failed (500) with JSON response.`
+- `PackageScanner: request failed (400) with JSON response. Error code: INVALID_LOCKFILE. The uv.lock could not be read.`
 - `PackageScanner: request failed (502) with non-JSON response.`
 - `PackageScanner: response was not valid JSON.`
 - `PackageScanner: response JSON must be an object.`
-- `PackageScanner: package-manager must be npm, pnpm, yarn, or bun.`
+- `PackageScanner: package-manager must be npm, pnpm, yarn, or bun. composer.lock and the files of Python need none.`
 - `PackageScanner: request timed out after 120000ms.`
 - `PackageScanner: request failed before a response was received.`
 - `PackageScanner: blocking vulnerabilities detected at or above high: 1`
@@ -288,7 +309,9 @@ Action は、次の値を提供しうる JSON レスポンスを想定してい�
     "vulnerabilityUncheckedCount": 0
   },
   "unusedAcceptances": [],
-  "ecosystems": ["npm", "composer"],
+  "ecosystems": ["npm", "composer", "pypi"],
+  "isPartialRequirements": true,
+  "assessment": { "actions": [], "handling": [] },
   "runtime": [],
   "save": { "status": "saved", "url": "string" }
 }
@@ -306,7 +329,10 @@ Action における利用方法:
 - `unusedAcceptances` -> workflow の警告と job summary。報告するものがない場合、サービスはこのフィールドを省略します
 - 拒否されたリクエストの `details.issues` -> エラーメッセージ。`options.acceptedVulnerabilities` に関するものだけを使います
 - `save` -> `status` が `saved` のとき `scan-url`。`refused` のときは `code` と `message` をもとにワークフローの警告か notice を出します。`/api/ci/scans` だけが返すフィールドです
-- `ecosystems` -> `composer.lock` が検査されたことの確認。`packages` や検出結果（Composer のものは `ecosystem: "composer"` を持つ）と合わせて、job summary の npm と Composer の表に使います
+- 拒否されたリクエストの `code` -> エラーメッセージ
+- `ecosystems` -> `composer.lock` と Python のファイルが検査されたことの確認。`packages` や検出結果（`ecosystem` に `composer` か `pypi` を持つ）と合わせて、job summary の npm、Composer、PyPI の表に使います
+- `isPartialRequirements` -> `requirements.txt` に直接依存だけが書かれているようだと、workflow の警告と job summary で知らせます
+- `assessment.actions` -> マルウェアと、step を失敗させたパッケージの、次にすること。`assessment.handling` -> パッケージの下に出す決まり。どちらもない場合も、パッケージは表示します。通常使われない文字を含む名前やバージョンは表示しません
 - `runtime` -> `status` が `update-required` か `end-of-life` の項目を、workflow の警告と job summary で知らせます
 - `summary.total` -> コンソール要約のみに利用し、正式な Action output には含めない
 

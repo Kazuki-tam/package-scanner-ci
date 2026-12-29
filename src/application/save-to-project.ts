@@ -25,6 +25,8 @@ export interface SaveScanOptions {
   /** Why there is no project, when it is not that no file names one. */
   projectProblem?: string;
   timeoutMs?: number;
+  /** An answer that a scan without saving would get as well. */
+  isFinalRefusal?: (response: AnalyzeResponse) => boolean;
   writeStdout: (message: string) => void;
 }
 
@@ -44,6 +46,7 @@ export async function scanAndSave({
   project,
   projectProblem,
   timeoutMs,
+  isFinalRefusal,
   writeStdout,
 }: SaveScanOptions): Promise<AnalyzeResponse | undefined> {
   const event = env.GITHUB_EVENT_NAME ?? "";
@@ -90,6 +93,9 @@ export async function scanAndSave({
     if (response.ok) {
       // Throws when it holds no result, so that the scan is made without saving.
       parseCiAnalyzeSuccessResponse(parseJsonResponseText(response.text));
+      return response;
+    }
+    if (isFinalRefusal?.(response)) {
       return response;
     }
     reason = `The service answered with status ${response.status}.`;

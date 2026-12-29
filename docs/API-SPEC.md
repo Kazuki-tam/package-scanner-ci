@@ -26,17 +26,20 @@ It does not attempt to freeze the entire internal backend response schema.
 
 This Action is a Composite Action that:
 
-- resolves `package.json`, supported lockfiles, and `composer.lock` from the checked-out workspace
+- resolves `package.json`, supported lockfiles, `composer.lock`, and a file of Python from the
+  checked-out workspace
 - builds a JSON request for the PackageScanner service
 - sends the request with HTTPS `POST`
 - writes summary values to GitHub Actions outputs
+- writes the packages that fail the step, and the next step for each, to the log and
+  the job summary
 - optionally fails the step when malware is detected
 
 This Action does not perform package analysis locally.
 
-It reports findings in packages of npm and Composer, which count alike in the
+It reports findings in packages of npm, Composer and PyPI, which count alike in the
 outputs and for the failure of the step. The service also checks the declared
-versions of PHP and Node.js (`runtime` in the response). The Action writes a
+versions of Node.js, PHP and Python (`runtime` in the response). The Action writes a
 workflow warning and a job summary entry for those that need an update. They do
 not change the outputs, and they do not fail the step. It ignores the check of the
 package manager itself (`packageManagers`).
@@ -52,11 +55,13 @@ Supported files:
 - `yarn.lock`
 - `bun.lock`
 - `composer.lock`, with the `.php-version` next to it
+- `uv.lock`, `poetry.lock`, or `requirements.txt`, with the `.python-version` next to it
 - a Dockerfile, only when `dockerfile` names it
 
 Not supported:
 
 - `bun.lockb`
+- `pyproject.toml`, `Pipfile.lock`, `pdm.lock`, and `pylock.toml`
 
 Auto-detection order for the lockfile of npm, pnpm, Yarn, or Bun:
 
@@ -77,14 +82,25 @@ Notes:
   when the file exists. It is sent together with the files of npm, in one request.
 - If `lockfile` names a `composer.lock`, the Action scans only that file. It then
   reads `package.json` only when `package-json` is set.
+- If `python-lock` is omitted, the Action reads the first of `uv.lock`, `poetry.lock`,
+  and `requirements.txt` that exists in the directory of `lockfile`, or in
+  `working-directory` when `lockfile` is omitted too. `python-lock` can also name a
+  file with another name, such as `requirements/prod.txt`.
+- If `lockfile` names a `uv.lock`, a `poetry.lock`, or a file such as
+  `requirements.txt` or `requirements-dev.txt`, the Action scans only that file. It
+  then reads other files only when an input names them.
+- A `requirements.txt` that no input names is left out when it holds no entry. When
+  the service cannot read it, the Action leaves it out with a warning and scans the
+  other files. Without other files, the step fails.
 - `composer.json` is not read.
-- The Action requires at least one of `package.json` or a supported lockfile.
-- `working-directory`, `lockfile`, `package-json`, `composer-lock`, `dockerfile`,
-  and `accepted-vulnerabilities` must resolve within the GitHub workspace. Absolute paths and traversal outside
+- The Action requires at least one of `package.json`, a supported lockfile, or a file
+  of Python.
+- `working-directory`, `lockfile`, `package-json`, `composer-lock`, `python-lock`,
+  `dockerfile`, and `accepted-vulnerabilities` must resolve within the GitHub workspace. Absolute paths and traversal outside
   the workspace are rejected.
 - A file that is a symbolic link must lead to a file of the same name, and no file
   is read from the `.git` directory. This also holds for the files the Action finds
-  by itself, such as `composer.lock` and `.php-version`.
+  by itself, such as `composer.lock`, `.php-version` and `uv.lock`.
 - A file larger than 4.5 MB is rejected before it is read.
 - Requests do not follow redirects.
 
@@ -101,20 +117,21 @@ Notes:
 The following inputs are defined by `action.yml` and are part of the Action's
 public interface.
 
-| Name                                | Type                                         | Required | Default   | Description                                                                                                                        |
-| ----------------------------------- | -------------------------------------------- | -------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `working-directory`                 | string                                       | No       | `.`       | Base directory used to resolve `lockfile` and `package.json`.                                                                      |
-| `lockfile`                          | string                                       | No       | `""`      | Lockfile path relative to `working-directory`. Auto-detected when omitted.                                                         |
-| `package-json`                      | string                                       | No       | `""`      | `package.json` path relative to `working-directory`. Uses `package.json` when omitted.                                             |
-| `composer-lock`                     | string                                       | No       | `""`      | `composer.lock` path relative to `working-directory`. Uses the one next to the lockfile when omitted.                              |
-| `dockerfile`                        | string                                       | No       | `""`      | Dockerfile path relative to `working-directory`, to check the versions of PHP and Node.js. Never sent unless set.                  |
-| `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | Optional override when the package manager cannot be inferred from the lockfile name.                                              |
-| `fail-on-malware`                   | string                                       | No       | `"true"`  | If set to `"false"`, the step stays successful even when malware is detected.                                                      |
-| `fail-on-vulnerability-severity`    | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | Lowest vulnerability severity that fails the step. `high` means `high` and `critical`.                                             |
-| `fail-on-unchecked-vulnerabilities` | string                                       | No       | `"false"` | If set to `"true"`, the step fails when vulnerabilities could not be checked for some packages. Otherwise it only warns.           |
-| `accepted-vulnerabilities`          | string                                       | No       | `""`      | Path to a JSON file, relative to `working-directory`, that lists accepted vulnerabilities. Accepted findings do not fail the step. |
-| `enable-metadata-check`             | string                                       | No       | `"false"` | If set to `"true"`, requests additional npm metadata checks. Requires `package.json`.                                              |
-| `save-to-project`                   | string                                       | No       | `"false"` | If set to `"true"`, saves the scan to a project of a PackageScanner team. A scan that cannot be saved only causes a warning.       |
+| Name                                | Type                                         | Required | Default   | Description                                                                                                                                           |
+| ----------------------------------- | -------------------------------------------- | -------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `working-directory`                 | string                                       | No       | `.`       | Base directory used to resolve `lockfile` and `package.json`.                                                                                         |
+| `lockfile`                          | string                                       | No       | `""`      | Lockfile path relative to `working-directory`. Auto-detected when omitted.                                                                            |
+| `package-json`                      | string                                       | No       | `""`      | `package.json` path relative to `working-directory`. Uses `package.json` when omitted.                                                                |
+| `composer-lock`                     | string                                       | No       | `""`      | `composer.lock` path relative to `working-directory`. Uses the one next to the lockfile when omitted.                                                 |
+| `python-lock`                       | string                                       | No       | `""`      | Path to a `uv.lock`, `poetry.lock`, or `requirements.txt`, relative to `working-directory`. Uses the first of them next to the lockfile when omitted. |
+| `dockerfile`                        | string                                       | No       | `""`      | Dockerfile path relative to `working-directory`, to check the versions of Node.js, PHP and Python. Never sent unless set.                             |
+| `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | Optional override when the package manager cannot be inferred from the lockfile name.                                                                 |
+| `fail-on-malware`                   | string                                       | No       | `"true"`  | If set to `"false"`, the step stays successful even when malware is detected.                                                                         |
+| `fail-on-vulnerability-severity`    | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | Lowest vulnerability severity that fails the step. `high` means `high` and `critical`.                                                                |
+| `fail-on-unchecked-vulnerabilities` | string                                       | No       | `"false"` | If set to `"true"`, the step fails when vulnerabilities could not be checked for some packages. Otherwise it only warns.                              |
+| `accepted-vulnerabilities`          | string                                       | No       | `""`      | Path to a JSON file, relative to `working-directory`, that lists accepted vulnerabilities. Accepted findings do not fail the step.                    |
+| `enable-metadata-check`             | string                                       | No       | `"false"` | If set to `"true"`, requests additional npm metadata checks. Requires `package.json`.                                                                 |
+| `save-to-project`                   | string                                       | No       | `"false"` | If set to `"true"`, saves the scan to a project of a PackageScanner team. A scan that cannot be saved only causes a warning.                          |
 
 ## 6. Public Outputs
 
@@ -147,8 +164,11 @@ Notes:
   severity-specific counts.
 - Severity-specific counts are derived from normalized vulnerability severities.
 - When `GITHUB_STEP_SUMMARY` is available, the Action also writes a Markdown
-  summary table for human-readable CI output. For a scan with a `composer.lock`, a
-  second table counts the findings for npm and Composer apart.
+  summary table for human-readable CI output. For a scan with a `composer.lock` or a
+  file of Python, a second table counts the findings of each registry apart.
+- The log and the summary list the malware, and the vulnerabilities that fail the step,
+  with the next step for each package, up to 20 of each kind. Their wording can change in
+  any release, so use the outputs in scripts.
 
 ## 7. What the Action Sends
 
@@ -172,6 +192,8 @@ Request body shape:
   "packageJsonContent": "string, optional",
   "composerLockContent": "string, optional",
   "phpVersionContent": "string, optional",
+  "pythonLockContent": "string, optional",
+  "pythonVersionContent": "string, optional",
   "dockerfileContent": "string, optional",
   "options": {
     "enableMetadataCheck": true,
@@ -210,6 +232,10 @@ Behavior:
   provided
 - `phpVersionContent` is the `.php-version` next to that `composer.lock`. It is
   included when the file exists and is not empty
+- `pythonLockContent` is included when a file of Python is found or explicitly provided.
+  User names, passwords and queries are removed from the addresses in it
+- `pythonVersionContent` is the `.python-version` next to that file. It is included when
+  the file exists and is not empty
 - `dockerfileContent` is included only when `dockerfile` is set
 - `options.enableMetadataCheck` is included only when
   `enable-metadata-check: "true"`
@@ -221,13 +247,15 @@ Behavior:
   from the directory of a lockfile up to the workspace count together
 - `project` comes from the nearest of these files. One in a directory above the
   lockfiles is used only when no other lockfile is in that directory or below it,
-  apart from `node_modules` and `vendor`. The scan is not saved when it is unclear
+  apart from `node_modules`, `vendor`, `.venv`, `venv` and
+  `site-packages`. A `requirements.txt` counts as one only when the scan has a file like
+  it. The scan is not saved when it is unclear
   which project is meant
 
 Validation rules enforced by the Action before sending:
 
-- At least one of `lockfileContent`, `packageJsonContent`, or
-  `composerLockContent` must exist
+- At least one of `lockfileContent`, `packageJsonContent`,
+  `composerLockContent`, or `pythonLockContent` must exist
 - If a lockfile is sent, the package manager must be known.
   `package-manager` is matched case-insensitively and must be `npm`, `pnpm`,
   `yarn`, or `bun`.
@@ -253,7 +281,7 @@ Accepted vulnerabilities:
 - The service rejects unknown fields, invalid values, IDs that start with `MAL-`,
   and lists with more than 200 entries.
 - Accepted findings are left out of the vulnerability failure decision only.
-  Malware and issues in Node.js or the package manager itself cannot be accepted.
+  Malware and issues in Node.js, PHP, Python, or the package manager itself cannot be accepted.
 - The Action writes a workflow warning and a job summary entry for entries that
   expired or matched no finding.
 - The Action does not fail when the response mentions neither accepted findings
@@ -272,6 +300,9 @@ The Action may transmit:
 - the raw contents of a supported lockfile
 - the raw contents of `package.json`
 - the raw contents of `composer.lock`, and of the `.php-version` next to it
+- the contents of a `uv.lock`, `poetry.lock` or `requirements.txt`, without the user
+  names, passwords and queries in its addresses, and of the `.python-version` next
+  to it
 - the raw contents of the Dockerfile that `dockerfile` names
 - the inferred or configured package manager
 - the metadata-check flag
@@ -293,9 +324,13 @@ The Action fails in the following situations:
 - the configured `composer-lock` or `dockerfile` does not exist, or a
   `composer.lock` or that Dockerfile is empty
 - `lockfile` and `composer-lock` both name a `composer.lock`
+- the configured `python-lock` does not exist, or a file of Python is empty, apart from a
+  `requirements.txt` that no input names
+- `lockfile` and `python-lock` both name a file of Python
+- a file of Python was sent, and the response does not tell that it was checked
 - a `composer.lock` was sent, and the response does not tell that it was checked
 - a lockfile is available but the package manager cannot be determined
-- neither a supported lockfile nor `package.json` is available
+- neither a supported lockfile, a file of Python, nor `package.json` is available
 - the API returns a non-success status with either a JSON or non-JSON body
 - the HTTP response is not valid JSON on an otherwise successful response
 - a successful response is not a JSON object, or `malware`, `vulnerabilities`, or
@@ -323,6 +358,10 @@ Representative error messages:
 - `PackageScanner: composer.lock not found: ...`
 - `PackageScanner: composer.lock is empty: ...`
 - `PackageScanner: lockfile and composer-lock both name a composer.lock. Set only one of them.`
+- `PackageScanner: file of Python not found: ...`
+- `PackageScanner: uv.lock is empty: ...`
+- `PackageScanner: lockfile and python-lock both name a file of Python. Set only one of them.`
+- `PackageScanner: the service did not check the file of Python.`
 - `PackageScanner: dockerfile not found or empty: ...`
 - `PackageScanner: the service did not check composer.lock.`
 - `PackageScanner: could not determine package manager. Set package-manager input (npm, pnpm, yarn, or bun).`
@@ -330,10 +369,11 @@ Representative error messages:
 - `PackageScanner: working-directory must stay within the GitHub workspace.`
 - `PackageScanner: lockfile path must stay within the GitHub workspace.`
 - `PackageScanner: request failed (500) with JSON response.`
+- `PackageScanner: request failed (400) with JSON response. Error code: INVALID_LOCKFILE. The uv.lock could not be read.`
 - `PackageScanner: request failed (502) with non-JSON response.`
 - `PackageScanner: response was not valid JSON.`
 - `PackageScanner: response JSON must be an object.`
-- `PackageScanner: package-manager must be npm, pnpm, yarn, or bun.`
+- `PackageScanner: package-manager must be npm, pnpm, yarn, or bun. composer.lock and the files of Python need none.`
 - `PackageScanner: request timed out after 120000ms.`
 - `PackageScanner: request failed before a response was received.`
 - `PackageScanner: blocking vulnerabilities detected at or above high: 1`
@@ -364,7 +404,9 @@ The Action expects a JSON response that can provide:
     "vulnerabilityUncheckedCount": 0
   },
   "unusedAcceptances": [],
-  "ecosystems": ["npm", "composer"],
+  "ecosystems": ["npm", "composer", "pypi"],
+  "isPartialRequirements": true,
+  "assessment": { "actions": [], "handling": [] },
   "runtime": [],
   "save": { "status": "saved", "url": "string" }
 }
@@ -390,9 +432,15 @@ The Action uses these values as follows:
   `options.acceptedVulnerabilities`
 - `save` -> `scan-url` when `status` is `saved`. When it is `refused`, its `code`
   and `message` become a workflow warning or notice. Only `/api/ci/scans` sends the field
-- `ecosystems` -> tells that `composer.lock` was checked. With `packages` and the
-  findings, whose Composer entries have `ecosystem: "composer"`, it makes the table
-  of npm and Composer in the job summary
+- `code` of a rejected request -> error message
+- `ecosystems` -> tells that `composer.lock` and the file of Python were checked. With
+  `packages` and the findings, whose entries have `ecosystem: "composer"` or `"pypi"`, it
+  makes the table of registries in the job summary
+- `isPartialRequirements` -> a workflow warning and a job summary entry, because a
+  `requirements.txt` seems to name only the direct dependencies
+- `assessment.actions` -> the next step for each package that is malware or fails the step.
+  `assessment.handling` -> the rules below the packages. Without them, the packages are
+  still listed. A name or version with unusual characters is not shown
 - `runtime` -> a workflow warning and a job summary entry for entries with the
   `status` `update-required` or `end-of-life`
 - `summary.total` -> console summary only, not a formal Action output

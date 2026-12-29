@@ -321,13 +321,15 @@ describe("the project file", () => {
     ]);
   });
 
-  it.each(["package-lock.json", "api/composer.lock", "apps/admin/yarn.lock"])(
+  it.each(["package-lock.json", "api/composer.lock", "api/uv.lock", "apps/admin/yarn.lock"])(
     "does not name the project from above when %s is another app",
     async (other) => {
       rmSync(path.join(workspace, "package-lock.json"));
       write("apps/web/package-lock.json", "{}");
       write("apps/web/vendor/tool/composer.lock", "{}");
       write("apps/web/node_modules/tool/yarn.lock", "");
+      write("docs/requirements.txt", "sphinx==9.0.0");
+      write(".venv/lib/tool/uv.lock", "");
       await run({ PACKAGE_SCANNER_WORKING_DIRECTORY: "apps/web" });
       expect(warnings()).toEqual([]);
 
@@ -338,6 +340,19 @@ describe("the project file", () => {
       expectCheckedOnly();
     },
   );
+
+  it("does not name the project from above when two apps have a requirements.txt", async () => {
+    rmSync(path.join(workspace, "package-lock.json"));
+    write("jobs/requirements.txt", "flask==3.1.2");
+    answers.save = () => Response.json({ ...SAVED, ecosystems: ["pypi"] });
+    await run({ PACKAGE_SCANNER_WORKING_DIRECTORY: "jobs" });
+    expect(warnings()).toEqual([]);
+
+    write("api/requirements.txt", "flask==3.1.2");
+    answers.analyze = () => Response.json({ ...RESULT, ecosystems: ["pypi"] });
+    await run({ PACKAGE_SCANNER_WORKING_DIRECTORY: "jobs" });
+    expect(warnings()).toEqual([expect.stringContaining("one with api/requirements.txt. Put a")]);
+  });
 
   it("adds the private scopes of every file above", async () => {
     write("apps/web/package-lock.json", "{}");

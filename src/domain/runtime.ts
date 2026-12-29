@@ -3,11 +3,18 @@ const SOURCE_NAMES: Record<string, string> = {
   "composer-lock": "composer.lock",
   dockerfile: "Dockerfile",
   "php-version-file": ".php-version",
+  "python-lock": "the lockfile of Python",
+  "python-version-file": ".python-version",
+};
+
+const RUNTIME_NAMES: Record<string, string> = {
+  php: "PHP",
+  python: "Python",
 };
 
 /**
- * Describes the declared versions of Node.js and PHP that need an update. Ranges that also allow a
- * patched release are left out, because they do not tell what runs.
+ * Describes the declared versions of Node.js, PHP and Python that need an update. Ranges that
+ * also allow a patched release are left out, because they do not tell what runs.
  */
 export function describeOutdatedRuntimes(runtime: unknown): string[] {
   const checks: unknown[] = Array.isArray(runtime) ? runtime : [];
@@ -24,7 +31,7 @@ export function describeOutdatedRuntimes(runtime: unknown): string[] {
     const file = Object.hasOwn(SOURCE_NAMES, String(source))
       ? SOURCE_NAMES[String(source)]
       : undefined;
-    const subject = `${name === "php" ? "PHP" : "Node.js"} ${String(value)}${file ? ` in ${file}` : ""}`;
+    const subject = `${Object.hasOwn(RUNTIME_NAMES, String(name)) ? RUNTIME_NAMES[String(name)] : "Node.js"} ${String(value)}${file ? ` in ${file}` : ""}`;
 
     return [
       `${subject} ${reason}${typeof fixedVersion === "string" ? `, update to ${fixedVersion}` : ""}`,

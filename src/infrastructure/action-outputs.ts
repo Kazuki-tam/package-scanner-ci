@@ -6,6 +6,20 @@ import {
   type UnusedAcceptance,
 } from "../domain/accepted-vulnerability.js";
 import { countByEcosystem, type EcosystemCounts } from "../domain/ecosystem.js";
+import {
+  describePackage,
+  describeProblem,
+  type Finding,
+  limitFindings,
+  type PackageLabel,
+  toPackageLabel,
+} from "../domain/finding.js";
+import { describePartialRequirements } from "../domain/lockfile.js";
+import {
+  describePrivateCheck,
+  listPrivatePackages,
+  type PrivatePackage,
+} from "../domain/private-package.js";
 import { describeOutdatedRuntimes } from "../domain/runtime.js";
 import {
   countVulnerabilitiesBySeverity,
@@ -20,6 +34,7 @@ export {
   countVulnerabilitiesAtOrAboveSeverity,
   countVulnerabilitiesBySeverity,
   getVulnerabilitySeverity,
+  listVulnerabilitiesAtOrAboveSeverity,
   normalizeVulnerabilitySeverityThreshold,
   VULNERABILITY_SEVERITY_ORDER,
 } from "../domain/vulnerability.js";
@@ -105,9 +120,13 @@ export interface CiAnalyzeSuccessResponse {
   packages?: unknown[];
   /** Accepted entries that had no effect. Omitted when there is nothing to report. */
   unusedAcceptances?: unknown[];
-  /** What the scan covers: `npm`, `composer`, or both. */
+  /** What the scan covers: `npm`, `composer` and `pypi`. */
   ecosystems?: unknown[];
-  /** The declared versions of Node.js and PHP. Omitted when no file declares one. */
+  /** Set when a requirements.txt seems to name only the direct dependencies. */
+  isPartialRequirements?: boolean;
+  /** `actions` tell the next step for each package, and `handling` how to act on a kind of finding. */
+  assessment?: unknown;
+  /** The declared versions of Node.js, PHP and Python. Omitted when no file declares one. */
   runtime?: unknown[];
   summary?: {
     total?: number;
@@ -127,15 +146,23 @@ export interface ParsedCiAnalyzeResult {
   vulnerabilityUncheckedCount: number;
   /** The part of the unchecked packages that the vulnerability database gave no answer for. */
   vulnerabilityUnansweredCount: number;
-  /** The names of the others, which count as private, so that nobody was asked. */
-  privatePackageNames: string[];
+  /** The others, which count as private, so that nobody was asked. */
+  privatePackages: PrivatePackage[];
+  /** Packages without an answer about vulnerabilities, private ones included. */
+  uncheckedPackages: PackageLabel[];
   /** Accepted findings. They are also part of `vulnerabilityCount` and the severity counts. */
   vulnerabilityAcceptedCount: number;
   unusedAcceptances: UnusedAcceptance[];
   totalPackages: number | null;
-  /** Only for a scan that covers Composer. */
+  /** Only for a scan that covers another registry than npm. */
   ecosystemCounts: EcosystemCounts[] | undefined;
-  /** Versions of Node.js and PHP that need an update, described for people. */
+  /** What the service read, such as `composer`. */
+  ecosystems: unknown[];
+  /** The file of Python seems to name only the direct dependencies. */
+  isPartialRequirements: boolean;
+  /** The verdict of the service, with the next steps. */
+  assessment: unknown;
+  /** Versions of Node.js, PHP and Python that need an update, described for people. */
   outdatedRuntimes: string[];
 }
 
@@ -191,12 +218,14 @@ export function writeGitHubStepSummary(
     vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount,
     vulnerabilityUnansweredCount,
-    privatePackageCount,
+    privatePackages,
     vulnerabilityAcceptedCount,
     unusedAcceptances,
     totalPackages,
     ecosystemCounts = [],
     outdatedRuntimes = [],
+    partialFileName,
+    findings = [],
     failOnMalware,
     failOnUnchecked,
     vulnerabilityThreshold,
@@ -208,12 +237,16 @@ export function writeGitHubStepSummary(
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
     vulnerabilityUnansweredCount: number;
-    privatePackageCount: number;
+    privatePackages: PrivatePackage[];
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
     ecosystemCounts?: EcosystemCounts[];
     outdatedRuntimes?: string[];
+    /** A file of Python that seems to name only the direct dependencies. */
+    partialFileName?: string;
+    /** The malware, and the vulnerabilities that fail the step. */
+    findings?: Finding[];
     failOnMalware: boolean;
     failOnUnchecked: boolean;
     vulnerabilityThreshold: VulnerabilitySeverityThreshold;
@@ -253,18 +286,26 @@ export function writeGitHubStepSummary(
           "",
         ]
       : []),
+    ...formatFindingsTable(findings),
     ...(scanUrl ? [`[Open the saved scan](${scanUrl})`, ""] : []),
-    ...(privatePackageCount > 0
+    ...(privatePackages.length > 0
       ? [
           "> [!WARNING]",
-          `> ${privatePackageCount} packages count as private. They were only compared with the malware list.`,
+          `> ${privatePackages.length} packages count as private. ${describePrivateCheck(privatePackages)}`,
           "",
         ]
       : []),
     ...(vulnerabilityUnansweredCount > 0
       ? [
           "> [!WARNING]",
-          `> Vulnerabilities could not be checked for ${vulnerabilityUnansweredCount} packages, because the vulnerability database did not respond or their exact release is not known, as for a branch. Re-run the scan, and do not treat them as clean when they are still listed.`,
+          `> Vulnerabilities could not be checked for ${vulnerabilityUnansweredCount} packages, because the vulnerability database did not respond or their exact release is not known, as for a branch or a range. Re-run the scan, and do not treat them as clean when they are still listed.`,
+          "",
+        ]
+      : []),
+    ...(partialFileName
+      ? [
+          "> [!WARNING]",
+          `> ${toSafeMarkdownText(describePartialRequirements(partialFileName))}`,
           "",
         ]
       : []),
@@ -315,7 +356,8 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
   }
   const vulnerabilityUncheckedCount =
     readNonNegativeInteger(summary?.vulnerabilityUncheckedCount) ?? 0;
-  const privatePackageNames = readPrivatePackageNames(record.packages);
+  const packages = Array.isArray(record.packages) ? record.packages : [];
+  const privatePackages = listPrivatePackages(packages);
   // Goes into the outputs, which a workflow may pass on to a shell, and into the summary.
   const analysisId =
     typeof record.analysisId === "string" && ANALYSIS_ID.test(record.analysisId)
@@ -330,37 +372,41 @@ export function parseCiAnalyzeSuccessResponse(result: unknown): ParsedCiAnalyzeR
     vulnerabilityCount,
     vulnerabilitySeverityCounts,
     vulnerabilityUncheckedCount,
-    vulnerabilityUnansweredCount: Math.max(
-      vulnerabilityUncheckedCount - privatePackageNames.length,
-      0,
-    ),
-    privatePackageNames,
+    vulnerabilityUnansweredCount: Math.max(vulnerabilityUncheckedCount - privatePackages.length, 0),
+    privatePackages,
+    uncheckedPackages: packages
+      .filter((entry) => entry?.vulnerabilityUnchecked === true)
+      .map(toPackageLabel),
     vulnerabilityAcceptedCount: countAcceptedVulnerabilities(vulnerabilities),
     unusedAcceptances: readArray(record.unusedAcceptances, "unusedAcceptances").map(
       toUnusedAcceptance,
     ),
     totalPackages: readNonNegativeInteger(summary?.total) ?? null,
-    ecosystemCounts:
-      Array.isArray(record.ecosystems) && record.ecosystems.includes("composer")
-        ? countByEcosystem(
-            Array.isArray(record.packages) ? record.packages : [],
-            malware,
-            vulnerabilities,
-          )
-        : undefined,
+    ecosystemCounts: countByEcosystem(record.ecosystems, packages, malware, vulnerabilities),
+    ecosystems: Array.isArray(record.ecosystems) ? record.ecosystems : [],
+    isPartialRequirements: record.isPartialRequirements === true,
+    assessment: record.assessment,
     outdatedRuntimes: describeOutdatedRuntimes(record.runtime),
   };
 }
 
-/** Only for an explanation, so a list of another shape is no reason to fail. */
-function readPrivatePackageNames(packages: unknown): string[] {
-  const entries: Array<{ name?: unknown; isPrivate?: unknown } | null> = Array.isArray(packages)
-    ? packages
-    : [];
+/** What fails the step or is malware, with the next step for each. */
+function formatFindingsTable(findings: Finding[]): string[] {
+  if (findings.length === 0) {
+    return [];
+  }
+  const { listed, remaining } = limitFindings(findings);
 
-  return entries
-    .filter((entry) => entry?.isPrivate === true)
-    .map((entry) => String(entry?.name ?? ""));
+  return [
+    "| Package | Finding | Next step |",
+    "| --- | --- | --- |",
+    ...listed.map((finding) => {
+      const cells = [describePackage(finding), describeProblem(finding), finding.nextStep];
+      return `| ${cells.map(toSafeMarkdownText).join(" | ")} |`;
+    }),
+    "",
+    ...(remaining > 0 ? [`And ${remaining} more packages.`, ""] : []),
+  ];
 }
 
 function asOptionalRecord(value: unknown): Record<string, unknown> | undefined {

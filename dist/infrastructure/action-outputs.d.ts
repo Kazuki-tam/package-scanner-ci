@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import { type UnusedAcceptance } from "../domain/accepted-vulnerability.js";
 import { type EcosystemCounts } from "../domain/ecosystem.js";
+import { type Finding, type PackageLabel } from "../domain/finding.js";
+import { type PrivatePackage } from "../domain/private-package.js";
 import { type VulnerabilitySeverityCounts, type VulnerabilitySeverityThreshold } from "../domain/vulnerability.js";
 export type { UnusedAcceptance } from "../domain/accepted-vulnerability.js";
-export { countVulnerabilitiesAtOrAboveSeverity, countVulnerabilitiesBySeverity, getVulnerabilitySeverity, normalizeVulnerabilitySeverityThreshold, VULNERABILITY_SEVERITY_ORDER, } from "../domain/vulnerability.js";
+export { countVulnerabilitiesAtOrAboveSeverity, countVulnerabilitiesBySeverity, getVulnerabilitySeverity, listVulnerabilitiesAtOrAboveSeverity, normalizeVulnerabilitySeverityThreshold, VULNERABILITY_SEVERITY_ORDER, } from "../domain/vulnerability.js";
 export type { VulnerabilitySeverity, VulnerabilitySeverityCounts, VulnerabilitySeverityThreshold, } from "../domain/vulnerability.js";
 export declare function writeGitHubOutputs(outputPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityAcceptedCount, scanUrl, }: {
     analysisId: string;
@@ -26,9 +28,13 @@ export interface CiAnalyzeSuccessResponse {
     packages?: unknown[];
     /** Accepted entries that had no effect. Omitted when there is nothing to report. */
     unusedAcceptances?: unknown[];
-    /** What the scan covers: `npm`, `composer`, or both. */
+    /** What the scan covers: `npm`, `composer` and `pypi`. */
     ecosystems?: unknown[];
-    /** The declared versions of Node.js and PHP. Omitted when no file declares one. */
+    /** Set when a requirements.txt seems to name only the direct dependencies. */
+    isPartialRequirements?: boolean;
+    /** `actions` tell the next step for each package, and `handling` how to act on a kind of finding. */
+    assessment?: unknown;
+    /** The declared versions of Node.js, PHP and Python. Omitted when no file declares one. */
     runtime?: unknown[];
     summary?: {
         total?: number;
@@ -47,30 +53,42 @@ export interface ParsedCiAnalyzeResult {
     vulnerabilityUncheckedCount: number;
     /** The part of the unchecked packages that the vulnerability database gave no answer for. */
     vulnerabilityUnansweredCount: number;
-    /** The names of the others, which count as private, so that nobody was asked. */
-    privatePackageNames: string[];
+    /** The others, which count as private, so that nobody was asked. */
+    privatePackages: PrivatePackage[];
+    /** Packages without an answer about vulnerabilities, private ones included. */
+    uncheckedPackages: PackageLabel[];
     /** Accepted findings. They are also part of `vulnerabilityCount` and the severity counts. */
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
-    /** Only for a scan that covers Composer. */
+    /** Only for a scan that covers another registry than npm. */
     ecosystemCounts: EcosystemCounts[] | undefined;
-    /** Versions of Node.js and PHP that need an update, described for people. */
+    /** What the service read, such as `composer`. */
+    ecosystems: unknown[];
+    /** The file of Python seems to name only the direct dependencies. */
+    isPartialRequirements: boolean;
+    /** The verdict of the service, with the next steps. */
+    assessment: unknown;
+    /** Versions of Node.js, PHP and Python that need an update, described for people. */
     outdatedRuntimes: string[];
 }
-export declare function writeGitHubStepSummary(summaryPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityUnansweredCount, privatePackageCount, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, ecosystemCounts, outdatedRuntimes, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }: {
+export declare function writeGitHubStepSummary(summaryPath: string | undefined, { analysisId, malwareCount, vulnerabilityCount, vulnerabilitySeverityCounts, vulnerabilityUncheckedCount, vulnerabilityUnansweredCount, privatePackages, vulnerabilityAcceptedCount, unusedAcceptances, totalPackages, ecosystemCounts, outdatedRuntimes, partialFileName, findings, failOnMalware, failOnUnchecked, vulnerabilityThreshold, scanUrl, }: {
     analysisId: string;
     malwareCount: number;
     vulnerabilityCount: number;
     vulnerabilitySeverityCounts: VulnerabilitySeverityCounts;
     vulnerabilityUncheckedCount: number;
     vulnerabilityUnansweredCount: number;
-    privatePackageCount: number;
+    privatePackages: PrivatePackage[];
     vulnerabilityAcceptedCount: number;
     unusedAcceptances: UnusedAcceptance[];
     totalPackages: number | null;
     ecosystemCounts?: EcosystemCounts[];
     outdatedRuntimes?: string[];
+    /** A file of Python that seems to name only the direct dependencies. */
+    partialFileName?: string;
+    /** The malware, and the vulnerabilities that fail the step. */
+    findings?: Finding[];
     failOnMalware: boolean;
     failOnUnchecked: boolean;
     vulnerabilityThreshold: VulnerabilitySeverityThreshold;

@@ -13,7 +13,7 @@
 - リポジトリ内の対応ロックファイルおよび `package.json` を読み取る
 - その依存関係メタデータをホスト版 PackageScanner サービスへ送信する
 - スキャン結果の要約値を GitHub Actions の outputs として公開する
-- マルウェアやブロッキング対象の脆弱性が見つかった場合にワークフローを失敗させられる
+- マルウェアやブロッキング対象の脆弱性が見つかった場合にワークフローを失敗させ、原因のパッケージと次にすることをログに出す
 
 対応ロックファイル:
 
@@ -23,6 +23,7 @@
 - `yarn.lock`
 - `bun.lock`
 - `composer.lock`（PHP）
+- `uv.lock`、`poetry.lock`、`requirements.txt` のどれか（Python）
 
 ## 追加前の確認事項
 
@@ -52,6 +53,10 @@ on:
       - "bun.lock"
       - "composer.lock"
       - ".php-version"
+      - "uv.lock"
+      - "poetry.lock"
+      - "requirements.txt"
+      - ".python-version"
 
 permissions:
   contents: read
@@ -72,6 +77,7 @@ jobs:
 
 - リポジトリルート配下から対応ロックファイルを自動検出する
 - 同じ場所に `composer.lock` があれば読み取る（`composer.lock` だけでもよい）
+- 同じ場所に `uv.lock`、`poetry.lock`、`requirements.txt` のどれかがあれば読み取る（それだけでもよい）
 - `package.json` が存在すれば読み取る
 - マルウェアが見つかると失敗する
 - 重大度 `high` または `critical` の脆弱性が見つかると失敗する
@@ -130,9 +136,43 @@ PHP のパッケージだけを調べる場合は、`lockfile` に `composer.loc
 
 Composer のパッケージについては、既知のマルウェアと脆弱性を調べます。メタデータチェックは npm だけが対象です。
 
-### PHP や Node.js のバージョンを確認する
+### Python のプロジェクトをスキャンする
 
-指定されている PHP や Node.js のバージョンに更新が必要なときは、警告を出します。step は失敗しません。PHP のバージョンは `composer.lock` と同じ場所にある `.php-version` から、Node.js のバージョンは `package.json` から読み取ります。Dockerfile のベースイメージも調べる場合は、ファイルを指定します。
+リポジトリのルートか `working-directory` にある `uv.lock`、`poetry.lock`、`requirements.txt` は、設定なしで見つかります。複数あるときは、この順で最初に見つかった1つを調べます。npm や Composer のファイルもあるプロジェクトは、1つの step でまとめて調べ、結果も1つになります。
+
+別のディレクトリにある場合や、ファイル名が違う場合は、パスを指定します。
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    lockfile: "frontend/package-lock.json"
+    package-json: "frontend/package.json"
+    python-lock: "backend/uv.lock"
+```
+
+Python のパッケージだけを調べる場合は、`lockfile` にそのファイルを指定します。npm と Composer のファイルは読み取りません。
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    lockfile: "uv.lock"
+```
+
+知っておくとよいこと:
+
+- 手で書いた `requirements.txt` には、多くの場合、直接依存だけが書かれています。そのときは、間接依存を調べていないことを警告で知らせます。すべて調べるには、`uv.lock` か `poetry.lock`、または `uv export` や pip-compile の出力をコミットしてください
+- `requests>=2` のように、バージョンが1つに決まらないものは「確認できなかった」と数えます
+- 自動で見つけた `requirements.txt` をサービスが読めなくても、npm と Composer のスキャンは失敗しません。`-r` でほかのファイルを読み込むだけの場合などです。警告を出して、そのファイルを除いて調べます。パッケージが書かれているファイルを `python-lock` に指定してください
+- `--extra-index-url https://user:password@host/simple` のように、ファイル内の URL にあるユーザー名、パスワード、クエリは、送る前に取り除きます。それでも、コミットするファイルに秘密の情報を書くのは避けてください
+- `pyproject.toml`、`Pipfile.lock`、`pdm.lock`、`pylock.toml` には、まだ対応していません
+
+PyPI のパッケージについては、既知のマルウェアと脆弱性を調べます。メタデータチェックは npm だけが対象です。
+
+### Node.js、PHP、Python のバージョンを確認する
+
+指定されている Node.js、PHP、Python のバージョンに更新が必要なときは、警告を出します。step は失敗しません。PHP のバージョンは `composer.lock` と同じ場所にある `.php-version` から、Python のバージョンは Python のファイルと同じ場所にある `.python-version` から、Node.js のバージョンは `package.json` から読み取ります。Dockerfile のベースイメージも調べる場合は、ファイルを指定します。
 
 ```yaml
 - id: scan
@@ -185,7 +225,7 @@ Dockerfile は PackageScanner に送信されます。`ENV` や `ARG` などに�
 
 ### 確認できなかったパッケージがあるときに失敗させる
 
-脆弱性データベースが応答しない場合、対象パッケージに脆弱性があるかどうかは判定できません。Composer の `dev-main` のように、公開されたリリースではないバージョンも同じです。これらは `vulnerability-count` に含まれないため、`vulnerability-count` が `0` でも問題なしとは限りません。Action は workflow の実行結果と job summary に警告を出し、件数を `vulnerability-unchecked-count` に出力します。マルウェアの確認には影響しません。
+脆弱性データベースが応答しない場合、対象パッケージに脆弱性があるかどうかは判定できません。Composer の `dev-main` や、`requirements.txt` の `requests>=2` のように、どのリリースか決まらないバージョンも同じです。これらは `vulnerability-count` に含まれないため、`vulnerability-count` が `0` でも問題なしとは限りません。Action は workflow の実行結果と job summary に警告を出し、件数を `vulnerability-unchecked-count` に出力します。マルウェアの確認には影響しません。
 
 データベースの障害で CI が止まらないように、デフォルトでは step は成功します。
 
@@ -279,7 +319,7 @@ PackageScanner のチームがあれば、ブランチのスキャン結果を�
    }
    ```
 
-   ロックファイルと同じ場所に置いてください。npm と Composer の両方を使うアプリも、プロジェクトとファイルは1つです。monorepo では、アプリごとに置きます。上のディレクトリにあるファイルは、そのディレクトリ以下にほかのアプリのロックファイルがないときだけ使います。ほかにもある場合は、どのアプリのものか決められないため、警告を出して保存しません。`node_modules` と `vendor` の中のロックファイルは数えません。
+   ロックファイルと同じ場所に置いてください。複数の言語を使うアプリも、プロジェクトとファイルは1つです。monorepo では、アプリごとに置きます。上のディレクトリにあるファイルは、そのディレクトリ以下にほかのアプリのロックファイルがないときだけ使います。ほかにもある場合は、どのアプリのものか決められないため、警告を出して保存しません。`node_modules`、`vendor`、`.venv`、`venv`、`site-packages` の中のロックファイルは数えません。`requirements.txt` は、調べるアプリにもあるときだけ数えます。
 
 3. ジョブに `id-token: write` の権限を与え、`save-to-project` を指定します。
 
@@ -316,7 +356,7 @@ jobs:
 - 最初に保存したときに、プロジェクトとリポジトリの ID が結び付きます。その後はリポジトリの名前を変えても保存できますが、同じ名前で作り直したリポジトリからは保存できません。リポジトリを作り直したときや、所有者を変えたときは、連携を解除してからもう一度連携してください
 - 保存したスキャンの URL は `scan-url` に出力され、job summary にもリンクが付きます
 - 保存できなかった場合は警告だけを出し、step の成否は検査の結果で決まります
-- `privateScopes` には、名前を外部に送らない非公開パッケージのスコープを `@acme` のように書けます。Composer では、`@acme` が `acme/` で始まるパッケージを指します。ロックファイルのディレクトリからリポジトリのルートまでにある、すべてのファイルのスコープを使います。これらのパッケージは「確認できなかった」と数えるため、`fail-on-unchecked-vulnerabilities` とは併用しないでください。ファイルが JSON として正しくない場合と、スコープの書き方が正しくない場合は、名前が送られるのを防ぐために step を失敗させます。
+- `privateScopes` には、名前を外部に送らない非公開パッケージのスコープを `@acme` のように書けます。Composer では、`@acme` が `acme/` で始まるパッケージを指します。Python では `acme-` で始まるパッケージを指し、マルウェアも確認しません。ロックファイルのディレクトリからリポジトリのルートまでにある、すべてのファイルのスコープを使います。これらのパッケージは「確認できなかった」と数えるため、`fail-on-unchecked-vulnerabilities` とは併用しないでください。ファイルが JSON として正しくない場合と、スコープの書き方が正しくない場合は、名前が送られるのを防ぐために step を失敗させます。
 - プルリクエストでは、プルリクエストのファイルを使います。開いた人がスコープを足すと、そのパッケージはマルウェアのリストと照合するだけになります。step は警告を出し、スコープの名前を示します。`.package-scanner.json` を CODEOWNERS に加えるなどして、変更には人のレビューを必須にしてください
 - 古い実行の結果で、新しい実行の結果を置き換えることはできません。古い実行をやり直した場合は、検査だけを行い、notice を出します
 - `.package-scanner.json` をダウンロードすると、ブラウザが名前の先頭の `.` を外すことがあります。コミットする前に戻してください
@@ -438,6 +478,7 @@ GitHub Actions の `schedule` は UTC 基準です。チームの運用に合わ
 - 対応ロックファイルの生内容
 - `package.json` の生内容
 - `composer.lock` と、同じ場所にある `.php-version` の生内容
+- `uv.lock`、`poetry.lock`、`requirements.txt` のどれかと、同じ場所にある `.python-version` の内容。ファイル内の URL にあるユーザー名、パスワード、クエリは、送る前に取り除きます
 - `dockerfile` で指定した Dockerfile の生内容
 - 推定または設定されたパッケージマネージャ
 - metadata-check フラグ
@@ -454,7 +495,7 @@ Action がロックファイルや `package.json` を見つけられないと報
 
 - `actions/checkout` が scan step より前に実行されているか確認する
 - 対象ファイルがチェックアウト済み workspace に存在するか確認する
-- リポジトリルート以外に置いている場合は `working-directory`、`lockfile`、`composer-lock`、`package-json` を明示する
+- リポジトリルート以外に置いている場合は `working-directory`、`lockfile`、`composer-lock`、`python-lock`、`package-json` を明示する
 
 ### パッケージマネージャを判定できない
 

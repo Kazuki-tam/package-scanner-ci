@@ -1,13 +1,15 @@
 {
   "name": "@packagescanner/github-action",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "private": false,
-  "description": "Reusable GitHub Action that checks npm and Composer dependencies through the PackageScanner CI API.",
+  "description": "Reusable GitHub Action that checks npm, Composer and PyPI dependencies through the PackageScanner CI API.",
   "keywords": [
     "composer",
     "github-action",
     "malware",
     "npm",
+    "pypi",
+    "python",
     "security",
     "supply-chain"
   ],

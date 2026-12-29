@@ -30,6 +30,8 @@ export interface CreateRequestBodyInput {
   packageJsonContent?: string;
   composerLockContent?: string;
   phpVersionContent?: string;
+  pythonLockContent?: string;
+  pythonVersionContent?: string;
   dockerfileContent?: string;
   enableMetadataCheck?: boolean;
   acceptedVulnerabilities?: unknown[];
@@ -58,12 +60,14 @@ export function createRequestBody({
   packageJsonContent,
   composerLockContent,
   phpVersionContent,
+  pythonLockContent,
+  pythonVersionContent,
   dockerfileContent,
   enableMetadataCheck = false,
   acceptedVulnerabilities = [],
   privateScopes = [],
 }: CreateRequestBodyInput): Record<string, unknown> {
-  if (!lockfileContent && !packageJsonContent && !composerLockContent) {
+  if (!lockfileContent && !packageJsonContent && !composerLockContent && !pythonLockContent) {
     throw new Error(
       "PackageScanner: no lockfile or package.json found. Commit a lockfile or package.json, or set inputs.",
     );
@@ -100,6 +104,14 @@ export function createRequestBody({
 
   if (phpVersionContent) {
     body.phpVersionContent = phpVersionContent;
+  }
+
+  if (pythonLockContent) {
+    body.pythonLockContent = pythonLockContent;
+  }
+
+  if (pythonVersionContent) {
+    body.pythonVersionContent = pythonVersionContent;
   }
 
   if (dockerfileContent) {
@@ -183,6 +195,18 @@ export function parseJsonResponseText(text: string): unknown {
   }
 }
 
+/** The file that each manager of an INVALID_LOCKFILE error stands for. */
+const LOCKFILE_OF_MANAGER = new Map<unknown, string>([
+  ["npm", "package-lock.json"],
+  ["pnpm", "pnpm-lock.yaml"],
+  ["yarn", "yarn.lock"],
+  ["bun", "bun.lock"],
+  ["composer", "composer.lock"],
+  ["uv", "uv.lock"],
+  ["poetry", "poetry.lock"],
+  ["pip", "requirements.txt"],
+]);
+
 const ACCEPTED_VULNERABILITIES_PATH = "options.acceptedVulnerabilities";
 const MAX_LISTED_ISSUES = 10;
 
@@ -206,9 +230,49 @@ function readAcceptedVulnerabilityIssues(response: unknown): string[] {
   );
 }
 
+/** The code of an error response. Only one of the usual form, because it goes into the log. */
+function readErrorCode(response: unknown): string | undefined {
+  const code = (response as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^[A-Z][A-Z_]{0,63}$/.test(code) ? code : undefined;
+}
+
+function readErrorManager(response: unknown): unknown {
+  return (response as { details?: { manager?: unknown } } | null)?.details?.manager;
+}
+
+/** What to look at, when the service refuses a file. With several, the code alone does not tell. */
+function describeRefusedFile(response: unknown): string {
+  const code = readErrorCode(response);
+
+  if (code === "INVALID_PYTHON_FILE") {
+    return " The file of Python must be a uv.lock, a poetry.lock, or a requirements.txt that names packages itself.";
+  }
+  const file = LOCKFILE_OF_MANAGER.get(readErrorManager(response));
+  return code === "INVALID_LOCKFILE" && file ? ` The ${file} could not be read.` : "";
+}
+
+/** Whether the service could not read the file of Python, and nothing else was wrong before. */
+export function isPythonFileRefused({ status, text }: AnalyzeResponse): boolean {
+  if (status !== 400) {
+    return false;
+  }
+
+  try {
+    const response = JSON.parse(text) as unknown;
+    const code = readErrorCode(response);
+    return (
+      code === "INVALID_PYTHON_FILE" ||
+      (code === "INVALID_LOCKFILE" && readErrorManager(response) === "pip")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function createRequestFailedMessage(status: number, responseText: string): string {
   try {
-    const issues = readAcceptedVulnerabilityIssues(parseJsonResponseText(responseText));
+    const response = parseJsonResponseText(responseText);
+    const issues = readAcceptedVulnerabilityIssues(response);
 
     if (issues.length > 0) {
       const listed = issues.slice(0, MAX_LISTED_ISSUES);
@@ -217,7 +281,9 @@ export function createRequestFailedMessage(status: number, responseText: string)
       return `PackageScanner: the accepted-vulnerabilities list was rejected (${status}): ${listed.join("; ")}${remaining > 0 ? `; and ${remaining} more` : ""}`;
     }
 
-    return `PackageScanner: request failed (${status}) with JSON response.`;
+    const code = readErrorCode(response);
+
+    return `PackageScanner: request failed (${status}) with JSON response.${code ? ` Error code: ${code}.` : ""}${describeRefusedFile(response)}`;
   } catch {
     return `PackageScanner: request failed (${status}) with non-JSON response.`;
   }

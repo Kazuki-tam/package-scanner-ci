@@ -1,0 +1,94 @@
+# Runs the action of this commit against the live service, with packages whose result is known.
+# The unit tests make up the answers of the service, so only this notices when they differ.
+name: Live Check
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python next to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Written here, because a file in the repository would look like a dependency of the action.
+      - name: Write the files of an app
+        run: |
+          mkdir -p live/bad live/good live/skipped
+          cat > live/bad/package-lock.json <<'JSON'
+          {
+            "name": "app",
+            "lockfileVersion": 3,
+            "packages": {
+              "": { "name": "app", "dependencies": { "ms": "2.1.3" } },
+              "node_modules/ms": {
+                "version": "2.1.3",
+                "resolved": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz"
+              }
+            }
+          }
+          JSON
+          # Malicious releases of num2words came out in July 2025, and CVE-2024-35195 is fixed in
+          # requests 2.32.0. Nothing is installed from this file.
+          printf 'num2words==0.5.15\nrequests==2.31.0\n' > live/bad/requirements.txt
+          echo '3.12.3' > live/bad/.python-version
+          cat > live/good/uv.lock <<'TOML'
+          version = 1
+          requires-python = ">=3.12"
+
+          [[package]]
+          name = "iniconfig"
+          version = "2.1.0"
+          source = { registry = "https://pypi.org/simple" }
+          TOML
+          cp live/bad/package-lock.json live/skipped/
+          echo '-r other.txt' > live/skipped/requirements.txt
+
+      - name: Scan an app with malware
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          working-directory: live/bad
+          fail-on-vulnerability-severity: low
+
+      - name: Scan an app without findings
+        id: good
+        uses: ./
+        with:
+          working-directory: live/good
+
+      - name: Scan an app whose requirements.txt names no package
+        uses: ./
+        with:
+          working-directory: live/skipped
+
+      - name: Check the results
+        env:
+          BAD: ${{ steps.bad.outcome }}
+          PACKAGE_SCANNER_FAIL_ON_VULNERABILITY_SEVERITY: low
+          PACKAGE_SCANNER_WORKING_DIRECTORY: live/bad
+        run: |
+          if node dist/scan.js > live/log 2>&1; then
+            echo "The app with malware passed"
+            exit 1
+          fi
+          sed 's/^::/  ::/; s/::/: :/g' live/log
+          test "$BAD" = failure
+          grep -qE '^::error .*Malware: num2words 0\.5\.15 \(PyPI\)' live/log
+          grep -qE '^- num2words 0\.5\.15 \(PyPI\).*Next step: (replace it|remove it|do not install)' live/log
+          grep -qE '^- requests 2\.31\.0 \(PyPI\).*Next step: update to ' live/log
+          grep -qE '^  Never: ' live/log
+          grep -qE '^::warning .*requirements\.txt seems to name only the direct' live/log
+          grep -qE '^::warning .*Python 3\.12\.3 in \.python-version' live/log

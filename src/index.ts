@@ -27,6 +27,8 @@ export {
   resolveWorkingDirectory,
 } from "./infrastructure/action-inputs.js";
 
+export { resolvePythonInput } from "./infrastructure/python-input.js";
+
 export type { ResolvedProject } from "./infrastructure/project-file-input.js";
 export { resolveProjectFile } from "./infrastructure/project-file-input.js";
 

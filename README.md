@@ -1,7 +1,7 @@
 # PackageScanner GitHub Action
 
-GitHub Action that checks the npm and Composer (PHP) dependencies of a repository
-for known malware and vulnerabilities, through the PackageScanner CI API.
+GitHub Action that checks the npm, Composer (PHP) and PyPI (Python) dependencies of
+a repository for known malware and vulnerabilities, through the PackageScanner CI API.
 
 Japanese docs:
 
@@ -15,13 +15,16 @@ The hosted PackageScanner service is available at
 
 ## What This Action Does
 
-- reads `package.json`, a supported lockfile of npm, pnpm, Yarn or Bun, and
-  `composer.lock` from the checked-out workspace
+- reads `package.json`, a supported lockfile of npm, pnpm, Yarn or Bun,
+  `composer.lock`, and a `uv.lock`, `poetry.lock` or `requirements.txt` from the
+  checked-out workspace
 - sends their raw contents to `POST https://www.package-scanner.dev/api/ci/analyze`
 - publishes `analysis-id`, `malware-count`, `vulnerability-count`, and
   severity-specific vulnerability counts
 - warns when vulnerabilities could not be checked for some packages, and when a
-  declared version of PHP or Node.js needs an update
+  declared version of Node.js, PHP or Python needs an update
+- names the packages that fail the step in the log and the job summary, with the
+  next step for each
 - can accept known vulnerabilities, with a reason and an expiry date, so that
   they do not fail the step
 - fails by default when malware or `high` / `critical` vulnerabilities are detected
@@ -84,22 +87,34 @@ one step, with one result:
 See [Scan a PHP Project](docs/CONSUMER-GUIDE.md#scan-a-php-project) for lockfiles
 in different directories, and for `composer.lock` alone.
 
+### Python Projects
+
+A `uv.lock`, `poetry.lock` or `requirements.txt` next to the lockfile of npm, or in
+`working-directory`, is found without any setting. When there are several, the first
+in this order is checked. It can stand alone, or next to the files of npm and
+Composer.
+
+A `requirements.txt` that somebody wrote by hand mostly names the direct
+dependencies only. The action then warns that the others were not checked. See
+[Scan a Python Project](docs/CONSUMER-GUIDE.md#scan-a-python-project).
+
 ## Inputs
 
-| Input                               | Description                                                                                                                                                                                                  |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `working-directory`                 | Base directory for resolving lockfile and `package.json`. Default: `.`                                                                                                                                       |
-| `lockfile`                          | Optional lockfile path relative to `working-directory`. Auto-detects `package-lock.json`, `pnpm-lock.yaml`, `pnpm-lock.yml`, `yarn.lock`, or `bun.lock`. Set it to a `composer.lock` to scan only that file. |
-| `package-json`                      | Optional `package.json` path relative to `working-directory`. Defaults to `package.json` when that file exists.                                                                                              |
-| `composer-lock`                     | Optional `composer.lock` path relative to `working-directory`. Defaults to the one next to the lockfile, or in `working-directory`, when it exists.                                                          |
-| `dockerfile`                        | Optional Dockerfile path relative to `working-directory`, to check the versions of PHP and Node.js in its base images. Never sent unless set.                                                                |
-| `package-manager`                   | `npm`, `pnpm`, `yarn`, or `bun` when it cannot be inferred from the lockfile name.                                                                                                                           |
-| `fail-on-malware`                   | Set to `false` to keep the step green even when malware is found. Default: `true`.                                                                                                                           |
-| `fail-on-vulnerability-severity`    | Lowest vulnerability severity that fails the step: `off`, `low`, `moderate`, `high`, or `critical`. Default: `high`.                                                                                         |
-| `fail-on-unchecked-vulnerabilities` | Set to `true` to fail the step when vulnerabilities could not be checked for some packages. By default the step only warns. Default: `false`.                                                                |
-| `accepted-vulnerabilities`          | Optional path to a JSON file, relative to `working-directory`, that lists accepted vulnerabilities. They are still reported but do not fail the step.                                                        |
-| `enable-metadata-check`             | Set to `true` to include npm metadata checks. Requires `package.json`. Default: `false`.                                                                                                                     |
-| `save-to-project`                   | Set to `true` to [save the scan](#saving-scans-to-a-project) to a project of your PackageScanner team. Default: `false`.                                                                                     |
+| Input                               | Description                                                                                                                                                                                                                      |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `working-directory`                 | Base directory for resolving lockfile and `package.json`. Default: `.`                                                                                                                                                           |
+| `lockfile`                          | Optional lockfile path relative to `working-directory`. Auto-detects `package-lock.json`, `pnpm-lock.yaml`, `pnpm-lock.yml`, `yarn.lock`, or `bun.lock`. Set it to a `composer.lock` or a file of Python to scan only that file. |
+| `package-json`                      | Optional `package.json` path relative to `working-directory`. Defaults to `package.json` when that file exists.                                                                                                                  |
+| `composer-lock`                     | Optional `composer.lock` path relative to `working-directory`. Defaults to the one next to the lockfile, or in `working-directory`, when it exists.                                                                              |
+| `python-lock`                       | Optional path to a `uv.lock`, `poetry.lock` or `requirements.txt`, relative to `working-directory`. Defaults to the first of them next to the lockfile, or in `working-directory`.                                               |
+| `dockerfile`                        | Optional Dockerfile path relative to `working-directory`, to check the versions of Node.js, PHP and Python in its base images. Never sent unless set.                                                                            |
+| `package-manager`                   | `npm`, `pnpm`, `yarn`, or `bun` when it cannot be inferred from the lockfile name.                                                                                                                                               |
+| `fail-on-malware`                   | Set to `false` to keep the step green even when malware is found. Default: `true`.                                                                                                                                               |
+| `fail-on-vulnerability-severity`    | Lowest vulnerability severity that fails the step: `off`, `low`, `moderate`, `high`, or `critical`. Default: `high`.                                                                                                             |
+| `fail-on-unchecked-vulnerabilities` | Set to `true` to fail the step when vulnerabilities could not be checked for some packages. By default the step only warns. Default: `false`.                                                                                    |
+| `accepted-vulnerabilities`          | Optional path to a JSON file, relative to `working-directory`, that lists accepted vulnerabilities. They are still reported but do not fail the step.                                                                            |
+| `enable-metadata-check`             | Set to `true` to include npm metadata checks. Requires `package.json`. Default: `false`.                                                                                                                                         |
+| `save-to-project`                   | Set to `true` to [save the scan](#saving-scans-to-a-project) to a project of your PackageScanner team. Default: `false`.                                                                                                         |
 
 ## Outputs
 
@@ -160,7 +175,23 @@ By default, the action fails the step when either of the following is true:
 - malware findings are present
 - at least one vulnerability has severity `high` or `critical`
 
-Packages from npm and Composer count alike.
+Packages from npm, Composer and PyPI count alike.
+
+The log and the job summary then name the packages, malware first, with the next
+step for each:
+
+```text
+Error: Malware: num2words 0.5.15 (PyPI). Do not install from this lockfile. The log and the job summary tell the next steps.
+- num2words 0.5.15 (PyPI), direct dependency: malware: MAL-2025-6794. Next step: replace it with exactly 0.5.14.
+  Do: Deal with malware before any vulnerability.
+  Never: Do not install the malicious release, or anything from a lockfile that has it.
+  Tell a person: Report it at once, even if you can fix it.
+```
+
+The lines with `Do`, `Never` and `Tell a person` come from the service, shortened
+here. They are the same that agents get through MCP and the API, so an agent that
+reads the failed run knows that malware has to go, and that a vulnerability needs
+an update. Up to 20 packages of each kind are listed.
 
 You can tune vulnerability-based failures with `fail-on-vulnerability-severity`:
 
@@ -170,15 +201,17 @@ You can tune vulnerability-based failures with `fail-on-vulnerability-severity`:
 - `high`: fail on `high` or `critical`
 - `critical`: fail only on `critical`
 
-### PHP, Node.js And The Package Manager
+### Node.js, PHP, Python And The Package Manager
 
-The action warns when a declared version of PHP or Node.js lacks security fixes or
+The action warns when a declared version of Node.js, PHP or Python lacks security fixes or
 gets no more of them. This never fails the step. A version that could not be
 judged causes no warning. The versions come from:
 
 - PHP: the `.php-version` next to `composer.lock`, and the base images of the
   Dockerfile that `dockerfile` names. The range in `composer.lock`, such as
   `^8.2`, tells what the project accepts, not what runs
+- Python: the `.python-version` next to the file of Python, and the same Dockerfile.
+  The range in a `uv.lock` or `poetry.lock` tells what the project accepts
 - Node.js: `package.json`, and the same Dockerfile
 
 Set `dockerfile` only when the file holds no secrets, for example in `ENV` or
@@ -195,7 +228,8 @@ If the vulnerability database does not respond, PackageScanner cannot tell
 whether the affected packages have vulnerabilities. They are not counted in
 `vulnerability-count`, so `vulnerability-count: 0` alone does not mean the scan
 is clean. The same goes for a package whose version is no published release, such
-as `dev-main` of Composer. The action writes a warning to the workflow run and the job summary,
+as `dev-main` of Composer, or a range such as `requests>=2` in a
+`requirements.txt`. The action writes a warning to the workflow run and the job summary,
 and sets `vulnerability-unchecked-count`. Malware checks are not affected.
 
 The step still passes by default, so that a database outage does not stop your
@@ -300,6 +334,9 @@ When this action runs, it may transmit:
 - the raw contents of a supported lockfile
 - the raw contents of `package.json`
 - the raw contents of `composer.lock`, and of the `.php-version` next to it
+- the contents of a `uv.lock`, `poetry.lock` or `requirements.txt`, without the user
+  names, passwords and queries in its addresses, and of the `.python-version` next
+  to it
 - the raw contents of the Dockerfile that `dockerfile` names
 - the inferred or configured package manager
 - the `enable-metadata-check` flag
@@ -312,7 +349,7 @@ This action always sends data to the hosted PackageScanner service at
 `https://www.package-scanner.dev`.
 
 For safety, `working-directory`, `lockfile`, `package-json`, `composer-lock`,
-`dockerfile`, and `accepted-vulnerabilities` must resolve within the checked-out GitHub workspace.
+`python-lock`, `dockerfile`, and `accepted-vulnerabilities` must resolve within the checked-out GitHub workspace.
 Absolute paths and traversal outside the workspace are rejected. A symbolic link must lead
 to a file of the same name, and nothing is read from `.git`.
 

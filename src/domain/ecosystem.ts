@@ -6,25 +6,48 @@ export interface EcosystemCounts {
   vulnerabilityCount: number;
 }
 
-/** The service marks everything that comes from Composer, and leaves npm out. */
-function isComposer(entry: unknown): boolean {
-  return (entry as { ecosystem?: unknown } | null)?.ecosystem === "composer";
+export type Ecosystem = "npm" | "composer" | "pypi";
+
+export const ECOSYSTEM_NAMES: Record<Ecosystem, string> = {
+  npm: "npm",
+  composer: "Composer",
+  pypi: "PyPI",
+};
+
+/** The service marks everything that comes from another registry than npm. */
+export function getEcosystem(entry: unknown): Ecosystem {
+  const ecosystem = (entry as { ecosystem?: unknown } | null)?.ecosystem;
+  return ecosystem === "composer" || ecosystem === "pypi" ? ecosystem : "npm";
 }
 
-/** Counts for a scan that covers Composer. npm is left out when it has no package. */
+/**
+ * Counts for a scan that covers another registry than npm. Undefined for one of npm alone. npm is
+ * left out when it has no package.
+ */
 export function countByEcosystem(
+  ecosystems: unknown,
   packages: unknown[],
   malware: unknown[],
   vulnerabilities: unknown[],
-): EcosystemCounts[] {
-  const count = (name: string, belongs: (entry: unknown) => boolean): EcosystemCounts => ({
-    name,
-    packageCount: packages.filter(belongs).length,
-    malwareCount: malware.filter(belongs).length,
-    vulnerabilityCount: vulnerabilities.filter(belongs).length,
-  });
+): EcosystemCounts[] | undefined {
+  const others = (["composer", "pypi"] as const).filter(
+    (ecosystem) => Array.isArray(ecosystems) && ecosystems.includes(ecosystem),
+  );
+  if (others.length === 0) {
+    return undefined;
+  }
 
-  const npm = count("npm", (entry) => !isComposer(entry));
+  const count = (ecosystem: Ecosystem): EcosystemCounts => {
+    const countOwn = (entries: unknown[]) =>
+      entries.filter((entry) => getEcosystem(entry) === ecosystem).length;
+    return {
+      name: ECOSYSTEM_NAMES[ecosystem],
+      packageCount: countOwn(packages),
+      malwareCount: countOwn(malware),
+      vulnerabilityCount: countOwn(vulnerabilities),
+    };
+  };
+  const npm = count("npm");
 
-  return [...(npm.packageCount > 0 ? [npm] : []), count("Composer", isComposer)];
+  return [...(npm.packageCount > 0 ? [npm] : []), ...others.map(count)];
 }
