@@ -1,4 +1,5 @@
-import { type Ecosystem, ECOSYSTEM_NAMES, getEcosystem } from "./ecosystem.js";
+import { type AdvisorySource, readSource } from "./advisory-source.js";
+import { type Ecosystem, getEcosystem, isWordPressList, PACKAGE_LABELS } from "./ecosystem.js";
 import { getVulnerabilitySeverity, type VulnerabilitySeverity } from "./vulnerability.js";
 
 /**
@@ -23,6 +24,8 @@ export interface Finding extends PackageLabel {
   /** Undefined for malware. */
   severity?: VulnerabilitySeverity;
   advisoryIds: string[];
+  /** Of the advisories that are shown. Empty for those of OSV. */
+  sources: AdvisorySource[];
   /** Where the package comes from. Undefined when nobody knows. */
   origin?: string;
   nextStep: string;
@@ -120,6 +123,7 @@ export function listFindings(
         type: "malware",
         ...toPackageLabel(entry),
         advisoryIds: toTokens(action.advisoryIds),
+        sources: [],
         origin: describeOrigin(action),
         nextStep: describeMalwareStep(action),
       };
@@ -128,14 +132,23 @@ export function listFindings(
       .map(([key, entries]): Finding => {
         const action = actions.get(key) ?? {};
         const severities = entries.map((entry) => getVulnerabilitySeverity(entry) ?? "unknown");
+        const label = toPackageLabel(entries[0]);
+        const advisories = new Map(
+          entries.flatMap((entry) => {
+            const id = toToken(toFields(entry).vulnId);
+            return id ? [[id, readSource(entry)] as const] : [];
+          }),
+        );
         return {
           type: "vulnerability",
-          ...toPackageLabel(entries[0]),
+          ...label,
           severity: SEVERITIES.find((severity) => severities.some((it) => it === severity)),
-          advisoryIds: [
-            ...new Set(entries.flatMap((entry) => toToken(toFields(entry).vulnId) ?? [])),
-          ],
-          origin: describeOrigin(action),
+          advisoryIds: [...advisories.keys()],
+          sources: [...advisories.values()]
+            .slice(0, MAX_LISTED_DETAILS)
+            .flatMap((source) => source ?? []),
+          // Nothing brings in a plugin or a theme.
+          origin: isWordPressList(label.ecosystem) ? undefined : describeOrigin(action),
           nextStep: describeVulnerabilityStep(action),
         };
       })
@@ -149,7 +162,7 @@ export function limitFindings(findings: Finding[]): { listed: Finding[]; remaini
 }
 
 export function describePackage({ name, version, ecosystem }: PackageLabel): string {
-  return `${name} ${version} (${ECOSYSTEM_NAMES[ecosystem]})`;
+  return `${name} ${version} (${PACKAGE_LABELS[ecosystem]})`;
 }
 
 /** Such as `high, GHSA-…` or `malware, MAL-…`. */

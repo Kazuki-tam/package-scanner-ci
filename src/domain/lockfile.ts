@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { PathFsDeps } from "../support/fs-deps.js";
+import type { WordPressList } from "./ecosystem.js";
 
 export type PackageManager = "npm" | "pnpm" | "yarn" | "bun";
 
@@ -24,7 +25,7 @@ export function normalizePackageManager(value: string | undefined): PackageManag
   }
 
   throw new Error(
-    "PackageScanner: package-manager must be npm, pnpm, yarn, or bun. composer.lock and the files of Python need none.",
+    "PackageScanner: package-manager must be npm, pnpm, yarn, or bun. composer.lock, the files of Python and the lists of WordPress need none.",
   );
 }
 
@@ -59,6 +60,12 @@ const PYTHON_LOCKFILE_NAME =
 export function describePartialRequirements(fileName: string): string {
   return `${fileName} seems to name only the direct dependencies, so what they bring in was not checked. Commit a uv.lock or a poetry.lock, or a file made by "uv export" or pip-compile.`;
 }
+
+/** Makes each list, in the folder of the site. */
+export const WORDPRESS_LIST_COMMANDS: Record<WordPressList, string> = {
+  "wordpress-plugins": "wp plugin list --format=json",
+  "wordpress-themes": "wp theme list --format=json",
+};
 
 export type LockfileLanguage = "npm" | "composer" | "python";
 

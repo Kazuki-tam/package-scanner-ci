@@ -14,7 +14,7 @@ export function normalizePackageManager(value) {
     if (PACKAGE_MANAGERS.includes(normalized)) {
         return normalized;
     }
-    throw new Error("PackageScanner: package-manager must be npm, pnpm, yarn, or bun. composer.lock and the files of Python need none.");
+    throw new Error("PackageScanner: package-manager must be npm, pnpm, yarn, or bun. composer.lock, the files of Python and the lists of WordPress need none.");
 }
 /**
  * Single source of truth: lockfile basename → manager, and auto-detect order
@@ -41,6 +41,11 @@ const PYTHON_LOCKFILE_NAME = /^(?:uv\.lock|poetry\.lock|(?:[^/\\]*[._-])?require
 export function describePartialRequirements(fileName) {
     return `${fileName} seems to name only the direct dependencies, so what they bring in was not checked. Commit a uv.lock or a poetry.lock, or a file made by "uv export" or pip-compile.`;
 }
+/** Makes each list, in the folder of the site. */
+export const WORDPRESS_LIST_COMMANDS = {
+    "wordpress-plugins": "wp plugin list --format=json",
+    "wordpress-themes": "wp theme list --format=json",
+};
 /** Which language a lockfile is for. A name that nobody knows is left to the package manager. */
 export function getLockfileLanguage(fileName) {
     if (fileName.toLowerCase() === COMPOSER_LOCKFILE) {

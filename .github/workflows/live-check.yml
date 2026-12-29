@@ -92,3 +92,60 @@ jobs:
           grep -qE '^  Never: ' live/log
           grep -qE '^::warning .*requirements\.txt seems to name only the direct' live/log
           grep -qE '^::warning .*Python 3\.12\.3 in \.python-version' live/log
+
+  wordpress:
+    name: Plugins and themes of WordPress
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # CVE-2020-35489 is fixed in Contact Form 7 5.3.2. The other names do not exist.
+      - name: Write the lists of a site
+        run: |
+          mkdir -p live/bad live/good live/broken
+          echo '[{"name":"contact-form-7","status":"inactive","version":"5.3.1"}]' > live/bad/plugins.json
+          echo '[{"name":"no-such-theme-of-package-scanner","version":"1.0"}]' > live/bad/themes.json
+          # As PowerShell on Windows writes it.
+          { printf '\377\376'; echo '[{"name":"no-such-plugin-of-package-scanner","version":"1.0"}]' | iconv -t UTF-16LE; } > live/good/plugins.json
+          printf 'name\tversion\n' > live/broken/plugins.json
+
+      - name: Scan a site with a vulnerable plugin
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          working-directory: live/bad
+          wordpress-plugins: plugins.json
+          wordpress-themes: themes.json
+
+      - name: Scan a site without findings
+        uses: ./
+        with:
+          working-directory: live/good
+          wordpress-plugins: plugins.json
+
+      - name: Check the results
+        env:
+          BAD: ${{ steps.bad.outcome }}
+          COUNT: ${{ steps.bad.outputs.vulnerability-count }}
+          PACKAGE_SCANNER_WORDPRESS_PLUGINS: plugins.json
+        run: |
+          scan() {
+            if PACKAGE_SCANNER_WORKING_DIRECTORY="live/$1" node dist/scan.js > live/log 2>&1; then
+              echo "The site in live/$1 passed"
+              exit 1
+            fi
+            sed 's/^::/  ::/; s/::/: :/g' live/log
+          }
+          test "$BAD" = failure
+          test "$COUNT" -gt 0
+          scan bad
+          grep -qE '^::error .*contact-form-7 5\.3\.1 \(WordPress plugin\)' live/log
+          grep -qE '^- contact-form-7 5\.3\.1 \(WordPress plugin\): .*Next step: update to ' live/log
+          grep -qE '^  Wordfence: https://www\.wordfence\.com/' live/log
+          grep -qE '^  Notice of Wordfence: .*Defiant' live/log
+          scan broken
+          grep -q 'must be the output of "wp plugin list --format=json"' live/log

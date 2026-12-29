@@ -28,7 +28,7 @@ export interface CiAnalyzeSuccessResponse {
     packages?: unknown[];
     /** Accepted entries that had no effect. Omitted when there is nothing to report. */
     unusedAcceptances?: unknown[];
-    /** What the scan covers: `npm`, `composer` and `pypi`. */
+    /** What the scan covers: `npm`, `composer`, `pypi`, `wordpress-plugins` and `wordpress-themes`. */
     ecosystems?: unknown[];
     /** Set when a requirements.txt seems to name only the direct dependencies. */
     isPartialRequirements?: boolean;

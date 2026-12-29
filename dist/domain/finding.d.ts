@@ -1,3 +1,4 @@
+import { type AdvisorySource } from "./advisory-source.js";
 import { type Ecosystem } from "./ecosystem.js";
 import { type VulnerabilitySeverity } from "./vulnerability.js";
 export interface PackageLabel {
@@ -11,6 +12,8 @@ export interface Finding extends PackageLabel {
     /** Undefined for malware. */
     severity?: VulnerabilitySeverity;
     advisoryIds: string[];
+    /** Of the advisories that are shown. Empty for those of OSV. */
+    sources: AdvisorySource[];
     /** Where the package comes from. Undefined when nobody knows. */
     origin?: string;
     nextStep: string;

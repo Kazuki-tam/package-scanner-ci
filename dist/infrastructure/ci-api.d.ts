@@ -8,12 +8,14 @@ export interface CreateRequestBodyInput {
     phpVersionContent?: string;
     pythonLockContent?: string;
     pythonVersionContent?: string;
+    wordpressPluginsContent?: string;
+    wordpressThemesContent?: string;
     dockerfileContent?: string;
     enableMetadataCheck?: boolean;
     acceptedVulnerabilities?: unknown[];
     privateScopes?: string[];
 }
-export declare function createRequestBody({ lockfileContent, manager, packageJsonContent, composerLockContent, phpVersionContent, pythonLockContent, pythonVersionContent, dockerfileContent, enableMetadataCheck, acceptedVulnerabilities, privateScopes, }: CreateRequestBodyInput): Record<string, unknown>;
+export declare function createRequestBody({ lockfileContent, manager, packageJsonContent, composerLockContent, phpVersionContent, pythonLockContent, pythonVersionContent, wordpressPluginsContent, wordpressThemesContent, dockerfileContent, enableMetadataCheck, acceptedVulnerabilities, privateScopes, }: CreateRequestBodyInput): Record<string, unknown>;
 export declare function getApiUrl(env: NodeJS.ProcessEnv): string;
 /** Scans like the address above, and saves the result. It is also the audience of the token. */
 export declare function getSaveUrl(): string;

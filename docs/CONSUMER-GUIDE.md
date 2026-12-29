@@ -28,6 +28,8 @@ Supported lockfiles:
 - `composer.lock` (PHP)
 - `uv.lock`, `poetry.lock` or `requirements.txt` (Python)
 
+For a WordPress site without Composer, it reads [the lists of WP-CLI](#scan-a-wordpress-site).
+
 ## Before You Add It
 
 Make sure your workflow environment can satisfy the following:
@@ -196,13 +198,66 @@ Good to know:
 The packages of PyPI are checked for known malware and vulnerabilities. The metadata
 check is for npm only.
 
+### Scan a WordPress Site
+
+Most known vulnerabilities of WordPress sites are in plugins. When the site is managed
+with Composer, its plugins and themes are packages of the `composer.lock`, such as
+`wpackagist-plugin/contact-form-7`, and need no setting.
+
+For any other site, [WP-CLI](https://wp-cli.org/) writes the lists. Run it in the folder
+of the site, and keep the files out of that folder, where any visitor could open them:
+
+```bash
+wp plugin list --format=json > ~/wp-plugins.json
+wp theme list --format=json > ~/wp-themes.json
+```
+
+Commit the files, for example in a directory `wordpress`, and name them. One of the two
+is enough:
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    wordpress-plugins: "wordpress/wp-plugins.json"
+    wordpress-themes: "wordpress/wp-themes.json"
+```
+
+Committed lists only tell what was installed when you made them, so make them again
+after every change to the site. When the job can reach the site over SSH, it can make
+them itself:
+
+```yaml
+- name: List the plugins and themes
+  run: |
+    mkdir -p wordpress
+    ssh "$SITE" 'cd /var/www/site && wp plugin list --format=json' > wordpress/wp-plugins.json
+    ssh "$SITE" 'cd /var/www/site && wp theme list --format=json' > wordpress/wp-themes.json
+  env:
+    SITE: "deploy@example.com"
+```
+
+Good to know:
+
+- Plugins and themes are checked for known vulnerabilities only. No list has the malware
+  among them.
+- Inactive ones are checked too, because their files can still be reached.
+- One that has no record counts as fine. Nothing may be known of a plugin that is not
+  on WordPress.org, such as your own.
+- The lists are checked together with the lockfiles that the action finds. To check
+  only the lists, set `working-directory` to a directory that holds nothing else.
+- The lists tell which versions a site runs, so do not commit them to a public
+  repository.
+- The vulnerabilities come from [Wordfence Intelligence](https://www.wordfence.com/threat-intel/).
+  Keep the notices of its license when you copy a finding from the log or the summary.
+
 ### Check the Version of Node.js, PHP, Python or WordPress
 
 The action warns when the declared version of Node.js, PHP, Python or WordPress needs an update. It
 does not fail the step. The version of PHP comes from the `.php-version` next to
 `composer.lock`, the one of Python from the `.python-version` next to its lockfile, and
 the one of Node.js from `package.json`. The version of WordPress itself comes from a
-`composer.lock` that installs it; plugins and themes are not checked. To check the base
+`composer.lock` that installs it, not from the lists of plugins and themes. To check the base
 images of a Dockerfile as well, name it:
 
 ```yaml

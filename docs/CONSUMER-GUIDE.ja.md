@@ -25,6 +25,8 @@
 - `composer.lock`（PHP）
 - `uv.lock`、`poetry.lock`、`requirements.txt` のどれか（Python）
 
+Composer を使わない WordPress サイトでは、[WP-CLI で作った一覧](#wordpress-サイトをスキャンする)を読み取ります。
+
 ## 追加前の確認事項
 
 ワークフロー環境が次の条件を満たしていることを確認してください。
@@ -170,9 +172,51 @@ Python のパッケージだけを調べる場合は、`lockfile` にそのフ�
 
 PyPI のパッケージについては、既知のマルウェアと脆弱性を調べます。メタデータチェックは npm だけが対象です。
 
-### Node.js、PHP、Python のバージョンを確認する
+### WordPress サイトをスキャンする
 
-指定されている Node.js、PHP、Python のバージョンに更新が必要なときは、警告を出します。step は失敗しません。PHP のバージョンは `composer.lock` と同じ場所にある `.php-version` から、Python のバージョンは Python のファイルと同じ場所にある `.python-version` から、Node.js のバージョンは `package.json` から読み取ります。Dockerfile のベースイメージも調べる場合は、ファイルを指定します。
+WordPress サイトの既知の脆弱性は、多くがプラグインのものです。Composer で管理しているサイトでは、プラグインとテーマも `wpackagist-plugin/contact-form-7` のように `composer.lock` に載っているため、設定なしで調べられます。
+
+Composer を使わないサイトでは、[WP-CLI](https://wp-cli.org/ja/) で一覧を作ります。サイトのフォルダで実行し、ファイルはそのフォルダの外に保存してください。フォルダの中に置くと、サイトを訪れた人が開けてしまいます。
+
+```bash
+wp plugin list --format=json > ~/wp-plugins.json
+wp theme list --format=json > ~/wp-themes.json
+```
+
+できたファイルを、たとえば `wordpress` ディレクトリに入れてコミットし、パスを指定します。どちらか片方だけでも調べられます。
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    wordpress-plugins: "wordpress/wp-plugins.json"
+    wordpress-themes: "wordpress/wp-themes.json"
+```
+
+コミットした一覧でわかるのは、作った時点の状態だけです。サイトを変更するたびに作り直してください。ジョブからサイトに SSH で接続できる場合は、ジョブの中で作れます。
+
+```yaml
+- name: List the plugins and themes
+  run: |
+    mkdir -p wordpress
+    ssh "$SITE" 'cd /var/www/site && wp plugin list --format=json' > wordpress/wp-plugins.json
+    ssh "$SITE" 'cd /var/www/site && wp theme list --format=json' > wordpress/wp-themes.json
+  env:
+    SITE: "deploy@example.com"
+```
+
+知っておくとよいこと:
+
+- プラグインとテーマで調べるのは、既知の脆弱性だけです。マルウェアは調べません
+- 停止中のものも調べます。停止していても、ファイルには外からアクセスできるためです
+- 脆弱性の記録がないものは、問題なしと数えます。自作のものなど、WordPress.org にないプラグインは、脆弱性があっても記録されていないことがあります
+- 一覧は、自動で見つかったロックファイルと一緒に調べます。一覧だけを調べる場合は、ほかのファイルがないディレクトリを `working-directory` に指定してください
+- 一覧からは、サイトで動いているバージョンがわかります。公開リポジトリにはコミットしないでください
+- 脆弱性のデータは [Wordfence Intelligence](https://www.wordfence.com/threat-intel/) のものです。ログや job summary から検出結果を転載するときは、ライセンスの表示も残してください
+
+### Node.js、PHP、Python、WordPress のバージョンを確認する
+
+指定されている Node.js、PHP、Python、WordPress のバージョンに更新が必要なときは、警告を出します。step は失敗しません。PHP のバージョンは `composer.lock` と同じ場所にある `.php-version` から、Python のバージョンは Python のファイルと同じ場所にある `.python-version` から、Node.js のバージョンは `package.json` から読み取ります。WordPress 本体のバージョンは、WordPress をインストールする `composer.lock` から読み取ります。プラグインとテーマの一覧からはわかりません。Dockerfile のベースイメージも調べる場合は、ファイルを指定します。
 
 ```yaml
 - id: scan

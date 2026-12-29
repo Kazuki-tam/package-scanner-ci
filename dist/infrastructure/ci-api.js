@@ -1,4 +1,5 @@
-import { normalizePackageManager } from "../domain/lockfile.js";
+import { isWordPressList } from "../domain/ecosystem.js";
+import { normalizePackageManager, WORDPRESS_LIST_COMMANDS, } from "../domain/lockfile.js";
 import { getTrimmedEnv } from "./action-inputs.js";
 export const DEFAULT_API_BASE_URL = "https://www.package-scanner.dev";
 export const ANALYZE_REQUEST_TIMEOUT_MS = 120_000;
@@ -30,8 +31,16 @@ function toRequestError(error, timeoutMs) {
     }
     return undefined;
 }
-export function createRequestBody({ lockfileContent, manager, packageJsonContent, composerLockContent, phpVersionContent, pythonLockContent, pythonVersionContent, dockerfileContent, enableMetadataCheck = false, acceptedVulnerabilities = [], privateScopes = [], }) {
-    if (!lockfileContent && !packageJsonContent && !composerLockContent && !pythonLockContent) {
+export function createRequestBody({ lockfileContent, manager, packageJsonContent, composerLockContent, phpVersionContent, pythonLockContent, pythonVersionContent, wordpressPluginsContent, wordpressThemesContent, dockerfileContent, enableMetadataCheck = false, acceptedVulnerabilities = [], privateScopes = [], }) {
+    const hasPackages = [
+        lockfileContent,
+        packageJsonContent,
+        composerLockContent,
+        pythonLockContent,
+        wordpressPluginsContent,
+        wordpressThemesContent,
+    ].some(Boolean);
+    if (!hasPackages) {
         throw new Error("PackageScanner: no lockfile or package.json found. Commit a lockfile or package.json, or set inputs.");
     }
     const normalizedManager = normalizePackageManager(manager);
@@ -60,6 +69,12 @@ export function createRequestBody({ lockfileContent, manager, packageJsonContent
     }
     if (pythonVersionContent) {
         body.pythonVersionContent = pythonVersionContent;
+    }
+    if (wordpressPluginsContent) {
+        body.wordpressPluginsContent = wordpressPluginsContent;
+    }
+    if (wordpressThemesContent) {
+        body.wordpressThemesContent = wordpressThemesContent;
     }
     if (dockerfileContent) {
         body.dockerfileContent = dockerfileContent;
@@ -155,11 +170,22 @@ function readErrorCode(response) {
 function readErrorManager(response) {
     return response?.details?.manager;
 }
+/** Only the message of this error names the list, so it is looked for there. */
+function describeRefusedLists(response) {
+    const message = response?.message;
+    const [list] = /wordpress-(?:plugins|themes)/.exec(String(message)) ?? [];
+    return isWordPressList(list)
+        ? ` The file of ${list} must be the output of "${WORDPRESS_LIST_COMMANDS[list]}".`
+        : "";
+}
 /** What to look at, when the service refuses a file. With several, the code alone does not tell. */
 function describeRefusedFile(response) {
     const code = readErrorCode(response);
     if (code === "INVALID_PYTHON_FILE") {
         return " The file of Python must be a uv.lock, a poetry.lock, or a requirements.txt that names packages itself.";
+    }
+    if (code === "INVALID_WORDPRESS_LIST") {
+        return describeRefusedLists(response);
     }
     const file = LOCKFILE_OF_MANAGER.get(readErrorManager(response));
     return code === "INVALID_LOCKFILE" && file ? ` The ${file} could not be read.` : "";

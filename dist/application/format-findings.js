@@ -1,3 +1,4 @@
+import { describeNotices } from "../domain/advisory-source.js";
 import { describePackage, describeProblem, limitFindings, } from "../domain/finding.js";
 import { toSafeLogText, toSafeWorkflowCommandText } from "../infrastructure/safe-text.js";
 const MAX_ANNOTATED = 5;
@@ -27,9 +28,13 @@ export function formatFindings({ findings, handling, threshold, failOnMalware, }
         const rules = handling.find(({ finding }) => finding === type);
         return [
             `::${isBlocking ? "error" : "warning"} title=PackageScanner::${toSafeWorkflowCommandText(headline)} The log and the job summary tell the next steps.`,
-            ...listed.map((finding) => `- ${toSafeLogText(formatFinding(finding))}`),
+            ...listed.flatMap((finding) => [
+                `- ${toSafeLogText(formatFinding(finding))}`,
+                ...finding.sources.map(({ name, url }) => `  ${toSafeLogText(`${name}: ${url}`)}`),
+            ]),
             ...(remaining > 0 ? [`- and ${remaining} more packages`] : []),
             ...HANDLING_LABELS.flatMap(([field, label]) => (rules?.[field] ?? []).map((rule) => `  ${label}: ${toSafeLogText(rule)}`)),
+            ...describeNotices(listed.flatMap(({ sources }) => sources)).map((notice) => `  Notice of ${toSafeLogText(notice)}`),
         ];
     });
 }

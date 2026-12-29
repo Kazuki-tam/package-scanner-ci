@@ -1,8 +1,8 @@
 {
   "name": "@packagescanner/github-action",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "private": false,
-  "description": "Reusable GitHub Action that checks npm, Composer and PyPI dependencies through the PackageScanner CI API.",
+  "description": "Reusable GitHub Action that checks npm, Composer and PyPI dependencies, and WordPress plugins and themes, through the PackageScanner CI API.",
   "keywords": [
     "composer",
     "github-action",
@@ -11,7 +11,8 @@
     "pypi",
     "python",
     "security",
-    "supply-chain"
+    "supply-chain",
+    "wordpress"
   ],
   "homepage": "https://www.package-scanner.dev/ja",
   "license": "MIT",

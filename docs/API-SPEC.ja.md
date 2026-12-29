@@ -22,7 +22,7 @@
 
 この Action は Composite Action であり、次を行います。
 
-- チェックアウト済み workspace から `package.json`、対応ロックファイル、`composer.lock`、Python のファイルを解決する
+- チェックアウト済み workspace から `package.json`、対応ロックファイル、`composer.lock`、Python のファイル、WordPress のプラグインとテーマの一覧を解決する
 - PackageScanner サービス向けの JSON リクエストを組み立てる
 - HTTPS `POST` で送信する
 - 要約値を GitHub Actions outputs に書き込む
@@ -31,7 +31,7 @@
 
 この Action 自体はローカルでパッケージ解析を行いません。
 
-この Action は、npm、Composer、PyPI のパッケージの検出結果を扱います。outputs の件数と step の失敗条件では、これらを区別しません。サービスは、指定されている Node.js、PHP、Python のバージョンも調べます（レスポンスの `runtime`）。更新が必要なものは、workflow の警告と job summary で知らせます。outputs は変わらず、step の失敗条件にもなりません。パッケージマネージャー自体の結果（`packageManagers`）は使いません。
+この Action は、npm、Composer、PyPI のパッケージと、WordPress のプラグインとテーマの検出結果を扱います。outputs の件数と step の失敗条件では、これらを区別しません。サービスは、指定されている Node.js、PHP、Python、WordPress のバージョンも調べます（レスポンスの `runtime`）。更新が必要なものは、workflow の警告と job summary で知らせます。outputs は変わらず、step の失敗条件にもなりません。パッケージマネージャー自体の結果（`packageManagers`）は使いません。
 
 ## 3. 対応ファイル
 
@@ -45,6 +45,7 @@
 - `bun.lock`
 - `composer.lock` と、同じ場所にある `.php-version`
 - `uv.lock`、`poetry.lock`、`requirements.txt` のどれかと、同じ場所にある `.python-version`
+- `wp plugin list --format=json` と `wp theme list --format=json` の出力（`wordpress-plugins` と `wordpress-themes` で指定した場合だけ）
 - Dockerfile（`dockerfile` で指定した場合だけ）
 
 非対応:
@@ -69,9 +70,10 @@ npm、pnpm、Yarn、Bun のロックファイルの自動検出順:
 - `python-lock` を省略した場合、`lockfile` と同じディレクトリ（`lockfile` も省略した場合は `working-directory`）で `uv.lock`、`poetry.lock`、`requirements.txt` をこの順に探し、最初に見つかった 1 つを読み取ります。`python-lock` には、`requirements/prod.txt` のように別の名前のファイルも指定できます。
 - `lockfile` に `uv.lock`、`poetry.lock`、または `requirements.txt` や `requirements-dev.txt` のようなファイルを指定した場合、そのファイルだけをスキャンします。ほかのファイルは、input で指定した場合だけ読み取ります。
 - input で指定していない `requirements.txt` は、項目が 1 つもなければ使いません。サービスが読めなかった場合は、警告を出し、そのファイルを除いてスキャンします。ほかに調べるファイルがなければ、step は失敗します。
+- `wordpress-plugins` と `wordpress-themes` のファイル名は自由です。`lockfile` に `composer.lock` や Python のファイルを指定した場合も含めて、ほかのファイルと一緒にスキャンします。文字コードは UTF-8 か、PowerShell が書き出す UTF-16 です。
 - `composer.json` は読み取りません。
-- Action の実行には、`package.json`、対応ロックファイル、Python のファイルのうち、少なくとも 1 つが必要です。
-- `working-directory`、`lockfile`、`package-json`、`composer-lock`、`python-lock`、`dockerfile`、`accepted-vulnerabilities` は GitHub workspace 内に解決される必要があります。絶対パスや workspace 外へのパストラバーサルは拒否されます。
+- Action の実行には、`package.json`、対応ロックファイル、Python のファイル、WordPress の一覧のうち、少なくとも 1 つが必要です。
+- `working-directory`、`lockfile`、`package-json`、`composer-lock`、`python-lock`、`wordpress-plugins`、`wordpress-themes`、`dockerfile`、`accepted-vulnerabilities` は GitHub workspace 内に解決される必要があります。絶対パスや workspace 外へのパストラバーサルは拒否されます。
 
 ## 4. 実行要件
 
@@ -91,7 +93,9 @@ npm、pnpm、Yarn、Bun のロックファイルの自動検出順:
 | `package-json`                      | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する `package.json` です。未指定時は `package.json` を使います。                                                           |
 | `composer-lock`                     | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する `composer.lock` です。未指定時は、ロックファイルと同じ場所にあるものを使います。                                      |
 | `python-lock`                       | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する `uv.lock`、`poetry.lock`、`requirements.txt` です。未指定時は、ロックファイルと同じ場所にあるものをこの順で探します。 |
-| `dockerfile`                        | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する Dockerfile です。Node.js、PHP、Python のバージョンを調べます。指定しなければ送信しません。                            |
+| `wordpress-plugins`                 | string                                       | No       | `""`      | `wp plugin list --format=json` の出力を保存したファイルの、`working-directory` からの相対パスです。指定したときだけ調べます。                                      |
+| `wordpress-themes`                  | string                                       | No       | `""`      | `wp theme list --format=json` の出力を保存したファイルの、`working-directory` からの相対パスです。指定したときだけ調べます。                                       |
+| `dockerfile`                        | string                                       | No       | `""`      | `working-directory` からの相対パスで指定する Dockerfile です。Node.js、PHP、Python、WordPress のバージョンを調べます。指定しなければ送信しません。                 |
 | `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | ロックファイル名から package manager を推定できない場合の任意の上書き指定です。                                                                                    |
 | `fail-on-malware`                   | string                                       | No       | `"true"`  | `"false"` を指定すると、マルウェア検出時も step は成功のままになります。                                                                                           |
 | `fail-on-vulnerability-severity`    | `off \| low \| moderate \| high \| critical` | No       | `"high"`  | step を失敗させる最小の脆弱性重大度です。`high` は `high` と `critical` を意味します。                                                                             |
@@ -125,8 +129,8 @@ npm、pnpm、Yarn、Bun のロックファイルの自動検出順:
 - `vulnerability-unchecked-count` は、脆弱性データベースから回答を得られなかったパッケージの件数です。`vulnerability-count` には含まれません。1 件以上ある場合、Action は workflow の警告も出します。
 - `vulnerability-accepted-count` は、返却された脆弱性のうち、サービスが受け入れ済みと示したものの件数です。`vulnerability-count` と重大度別件数にも含まれます。
 - 重大度別件数は正規化済みの脆弱性重大度から算出されます。
-- `GITHUB_STEP_SUMMARY` が利用可能な場合は、人が読みやすい CI 出力として Markdown の要約表も書き込みます。`composer.lock` か Python のファイルを含むスキャンでは、npm、Composer、PyPI の件数を分けた表も加えます。
-- ログと job summary には、マルウェアと、step を失敗させた脆弱性を、パッケージごとの次にすることと一緒に、それぞれ 20 パッケージまで出します。文面はリリースごとに変わることがあるため、スクリプトでは outputs を使ってください。
+- `GITHUB_STEP_SUMMARY` が利用可能な場合は、人が読みやすい CI 出力として Markdown の要約表も書き込みます。`composer.lock`、Python のファイル、WordPress の一覧のどれかを含むスキャンでは、種類ごとに件数を分けた表も加えます。
+- ログと job summary には、マルウェアと、step を失敗させた脆弱性を、パッケージごとの次にすることと一緒に、それぞれ 20 パッケージまで出します。Wordfence のデータにある脆弱性には、該当ページのリンクとライセンスの表示も加えます。文面はリリースごとに変わることがあるため、スクリプトでは outputs を使ってください。
 
 ## 7. Action が送信する内容
 
@@ -152,6 +156,8 @@ Accept: application/json
   "phpVersionContent": "string, optional",
   "pythonLockContent": "string, optional",
   "pythonVersionContent": "string, optional",
+  "wordpressPluginsContent": "string, optional",
+  "wordpressThemesContent": "string, optional",
   "dockerfileContent": "string, optional",
   "options": {
     "enableMetadataCheck": true,
@@ -183,6 +189,7 @@ Accept: application/json
 - `phpVersionContent` は、その `composer.lock` と同じ場所にある `.php-version` の内容です。ファイルが存在し、空でないときに含まれます
 - `pythonLockContent` は、Python のファイルが見つかった場合または明示指定された場合に含まれます。ファイル内の URL にあるユーザー名、パスワード、クエリは取り除きます
 - `pythonVersionContent` は、そのファイルと同じ場所にある `.python-version` の内容です。ファイルが存在し、空でないときに含まれます
+- `wordpressPluginsContent` と `wordpressThemesContent` は、`wordpress-plugins` と `wordpress-themes` で指定したファイルの内容です
 - `dockerfileContent` は `dockerfile` を指定したときだけ含まれます
 - `options.enableMetadataCheck` は `enable-metadata-check: "true"` のときだけ含まれます
 - `options.acceptedVulnerabilities` は `accepted-vulnerabilities` のファイルの内容です。input が指定され、一覧が空でないときだけ含まれます
@@ -191,7 +198,7 @@ Accept: application/json
 
 送信前に Action が強制する検証ルール:
 
-- `lockfileContent`、`packageJsonContent`、`composerLockContent`、`pythonLockContent` のうち少なくとも 1 つが必要です
+- `lockfileContent`、`packageJsonContent`、`composerLockContent`、`pythonLockContent`、`wordpressPluginsContent`、`wordpressThemesContent` のうち少なくとも 1 つが必要です
 - ロックファイルを送る場合、package manager が判明している必要があります。
   `package-manager` は大文字小文字を区別せず、`npm`、`pnpm`、`yarn`、`bun` のいずれかである必要があります。
 - `accepted-vulnerabilities` を指定した場合、ファイルが存在し、内容が JSON 配列である必要があります。各項目はサービス側で検証されます。
@@ -209,7 +216,7 @@ Accept: application/json
 
 - 各項目は `id`（アドバイザリーの ID または別名。大文字小文字は区別しない）、`reason`（1〜300 文字）、`expires`（`YYYY-MM-DD`。UTC でその日の終わりまで有効）と、任意の `package` を持ちます。`package` を省略すると、すべてのパッケージが対象になります
 - 未知の項目名、不正な値、`MAL-` で始まる ID、200 件を超える一覧は、サービスに拒否されます
-- 受け入れた脆弱性は、脆弱性による失敗の判定からだけ除外されます。マルウェアと、Node.js、PHP、Python、パッケージマネージャー自体の問題は受け入れられません
+- 受け入れた脆弱性は、脆弱性による失敗の判定からだけ除外されます。マルウェアと、Node.js、PHP、Python、WordPress、パッケージマネージャー自体の問題は受け入れられません
 - 期限切れの項目と、一致する脆弱性がなかった項目については、workflow の警告と job summary で知らせます
 - レスポンスに受け入れ済みの脆弱性も、効果がなかった項目もない場合でも、Action はそれだけでは失敗しません。一部のパッケージを確認できなかったときなど、正常な場合もあります
 - pull request では、その pull request に含まれる一覧が使われます。このファイルの変更には、CODEOWNERS などによる人のレビューが必要です
@@ -224,6 +231,7 @@ Accept: application/json
 - `package.json` の生内容
 - `composer.lock` と、同じ場所にある `.php-version` の生内容
 - `uv.lock`、`poetry.lock`、`requirements.txt` のどれかと、同じ場所にある `.python-version` の内容。ファイル内の URL にあるユーザー名、パスワード、クエリは、送る前に取り除きます
+- `wordpress-plugins` と `wordpress-themes` で指定したファイルの内容
 - `dockerfile` で指定した Dockerfile の生内容
 - 推定または設定された package manager
 - metadata-check フラグ
@@ -241,6 +249,8 @@ Accept: application/json
 - 設定したロックファイルパスが存在しない
 - `composer-lock` や `dockerfile` に指定したファイルが存在しない、または `composer.lock` かその Dockerfile が空
 - `lockfile` と `composer-lock` の両方に `composer.lock` を指定している
+- `wordpress-plugins` か `wordpress-themes` に指定したファイルが存在しない、空である、両方に同じファイルを指定している、またはサービスが読めない
+- WordPress の一覧を送ったのに、検査したことがレスポンスから分からない
 - `composer.lock` を送ったのに、検査したことがレスポンスから分からない
 - `python-lock` に指定したファイルが存在しない、または Python のファイルが空（input で指定していない `requirements.txt` を除く）
 - `lockfile` と `python-lock` の両方に Python のファイルを指定している
@@ -268,6 +278,9 @@ Accept: application/json
 - `PackageScanner: uv.lock is empty: ...`
 - `PackageScanner: lockfile and python-lock both name a file of Python. Set only one of them.`
 - `PackageScanner: the service did not check the file of Python.`
+- `PackageScanner: wordpress-plugins file not found: ...`
+- `PackageScanner: wordpress-themes file is empty: ... Check that "wp theme list --format=json" works.`
+- `PackageScanner: the service did not check the file of wordpress-plugins.`
 - `PackageScanner: dockerfile not found or empty: ...`
 - `PackageScanner: the service did not check composer.lock.`
 - `PackageScanner: could not determine package manager. Set package-manager input (npm, pnpm, yarn, or bun).`
@@ -279,7 +292,7 @@ Accept: application/json
 - `PackageScanner: request failed (502) with non-JSON response.`
 - `PackageScanner: response was not valid JSON.`
 - `PackageScanner: response JSON must be an object.`
-- `PackageScanner: package-manager must be npm, pnpm, yarn, or bun. composer.lock and the files of Python need none.`
+- `PackageScanner: package-manager must be npm, pnpm, yarn, or bun. composer.lock, the files of Python and the lists of WordPress need none.`
 - `PackageScanner: request timed out after 120000ms.`
 - `PackageScanner: request failed before a response was received.`
 - `PackageScanner: blocking vulnerabilities detected at or above high: 1`
@@ -309,7 +322,7 @@ Action は、次の値を提供しうる JSON レスポンスを想定してい�
     "vulnerabilityUncheckedCount": 0
   },
   "unusedAcceptances": [],
-  "ecosystems": ["npm", "composer", "pypi"],
+  "ecosystems": ["npm", "composer", "pypi", "wordpress-plugins", "wordpress-themes"],
   "isPartialRequirements": true,
   "assessment": { "actions": [], "handling": [] },
   "runtime": [],
@@ -330,7 +343,8 @@ Action における利用方法:
 - 拒否されたリクエストの `details.issues` -> エラーメッセージ。`options.acceptedVulnerabilities` に関するものだけを使います
 - `save` -> `status` が `saved` のとき `scan-url`。`refused` のときは `code` と `message` をもとにワークフローの警告か notice を出します。`/api/ci/scans` だけが返すフィールドです
 - 拒否されたリクエストの `code` -> エラーメッセージ
-- `ecosystems` -> `composer.lock` と Python のファイルが検査されたことの確認。`packages` や検出結果（`ecosystem` に `composer` か `pypi` を持つ）と合わせて、job summary の npm、Composer、PyPI の表に使います
+- `ecosystems` -> `composer.lock`、Python のファイル、WordPress の一覧が検査されたことの確認。`packages` や検出結果（`ecosystem` に同じ名前を持つ。npm にはない）と合わせて、job summary の種類ごとの表に使います
+- 脆弱性の `source` -> 該当ページのリンクと、ライセンスの表示
 - `isPartialRequirements` -> `requirements.txt` に直接依存だけが書かれているようだと、workflow の警告と job summary で知らせます
 - `assessment.actions` -> マルウェアと、step を失敗させたパッケージの、次にすること。`assessment.handling` -> パッケージの下に出す決まり。どちらもない場合も、パッケージは表示します。通常使われない文字を含む名前やバージョンは表示しません
 - `runtime` -> `status` が `update-required` か `end-of-life` の項目を、workflow の警告と job summary で知らせます

@@ -29,6 +29,9 @@ export {
 
 export { resolvePythonInput } from "./infrastructure/python-input.js";
 
+export type { WordPressListFile } from "./infrastructure/wordpress-input.js";
+export { resolveWordPressInput } from "./infrastructure/wordpress-input.js";
+
 export type { ResolvedProject } from "./infrastructure/project-file-input.js";
 export { resolveProjectFile } from "./infrastructure/project-file-input.js";
 

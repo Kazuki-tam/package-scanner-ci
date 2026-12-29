@@ -1,5 +1,5 @@
 name: "PackageScanner analyze"
-description: "Scan npm, Composer (PHP) and PyPI (Python) dependencies. Sends package.json and/or lockfiles to the PackageScanner hosted API (POST /api/ci/analyze)."
+description: "Scan npm, Composer (PHP) and PyPI (Python) dependencies, and the plugins and themes of WordPress. Sends package.json, lockfiles and lists to the PackageScanner hosted API (POST /api/ci/analyze)."
 branding:
   icon: "shield"
   color: "blue"
@@ -23,6 +23,14 @@ inputs:
     default: ""
   python-lock:
     description: "Path to a uv.lock, poetry.lock or requirements.txt relative to working-directory. If omitted, the first of them next to the lockfile, or in working-directory, is scanned too when it exists. A .python-version next to it is sent along. User names, passwords and queries are removed from the addresses in the file before it is sent."
+    required: false
+    default: ""
+  wordpress-plugins:
+    description: "Path to a file with the output of `wp plugin list --format=json` relative to working-directory, to check the plugins of a WordPress site for known vulnerabilities. Never looked for, so it is only scanned when set."
+    required: false
+    default: ""
+  wordpress-themes:
+    description: "Path to a file with the output of `wp theme list --format=json` relative to working-directory, to check the themes of a WordPress site for known vulnerabilities. Never looked for, so it is only scanned when set."
     required: false
     default: ""
   dockerfile:
@@ -66,7 +74,7 @@ outputs:
     description: "Number of malware findings."
     value: ${{ steps.run.outputs.malware-count }}
   vulnerability-count:
-    description: "Number of OSV vulnerability findings (CVE/GHSA etc.)."
+    description: "Number of vulnerability findings (CVE/GHSA etc.)."
     value: ${{ steps.run.outputs.vulnerability-count }}
   vulnerability-unknown-count:
     description: "Number of vulnerability findings with unknown severity."
@@ -105,6 +113,8 @@ runs:
         PACKAGE_SCANNER_PACKAGE_JSON: ${{ inputs.package-json }}
         PACKAGE_SCANNER_COMPOSER_LOCK: ${{ inputs.composer-lock }}
         PACKAGE_SCANNER_PYTHON_LOCK: ${{ inputs.python-lock }}
+        PACKAGE_SCANNER_WORDPRESS_PLUGINS: ${{ inputs.wordpress-plugins }}
+        PACKAGE_SCANNER_WORDPRESS_THEMES: ${{ inputs.wordpress-themes }}
         PACKAGE_SCANNER_DOCKERFILE: ${{ inputs.dockerfile }}
         PACKAGE_SCANNER_PACKAGE_MANAGER: ${{ inputs.package-manager }}
         PACKAGE_SCANNER_FAIL_ON_MALWARE: ${{ inputs.fail-on-malware }}

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { countAcceptedVulnerabilities, describeUnusedAcceptance, } from "../domain/accepted-vulnerability.js";
+import { describeNotices } from "../domain/advisory-source.js";
 import { countByEcosystem } from "../domain/ecosystem.js";
 import { describePackage, describeProblem, limitFindings, toPackageLabel, } from "../domain/finding.js";
 import { describePartialRequirements } from "../domain/lockfile.js";
@@ -211,10 +212,16 @@ function formatFindingsTable(findings) {
         "| --- | --- | --- |",
         ...listed.map((finding) => {
             const cells = [describePackage(finding), describeProblem(finding), finding.nextStep];
-            return `| ${cells.map(toSafeMarkdownText).join(" | ")} |`;
+            const [name, problem, nextStep] = cells.map(toSafeMarkdownText);
+            const links = finding.sources.map((source) => ` [${toSafeMarkdownText(source.name)}](${source.url})`);
+            return `| ${name} | ${problem}${links.join("")} | ${nextStep} |`;
         }),
         "",
         ...(remaining > 0 ? [`And ${remaining} more packages.`, ""] : []),
+        ...describeNotices(listed.flatMap(({ sources }) => sources)).flatMap((notice) => [
+            `<sub>${toSafeMarkdownText(notice)}</sub>`,
+            "",
+        ]),
     ];
 }
 function asOptionalRecord(value) {
