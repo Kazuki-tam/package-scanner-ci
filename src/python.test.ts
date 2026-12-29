@@ -236,6 +236,30 @@ describe("a requirements.txt", () => {
     },
   );
 
+  it("of line ends alone is left out at once", async () => {
+    write("package-lock.json", "{ }");
+    // As large as a file may be. A pattern that tries every line end again took hours for it.
+    write("requirements.txt", "\r".repeat(4 * 1024 * 1024));
+    const start = performance.now();
+    await run();
+
+    expect(bodies()).toEqual([{ lockfileContent: "{ }", manager: "npm" }]);
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+
+  it.each(["# old\rflask==3.1.2\r", "\u2028 flask==3.1.2"])(
+    "with a package after another kind of line end is sent: %j",
+    async (text) => {
+      write("package-lock.json", "{ }");
+      write("requirements.txt", text);
+      await run();
+
+      expect(bodies()).toEqual([
+        { lockfileContent: "{ }", manager: "npm", pythonLockContent: text },
+      ]);
+    },
+  );
+
   it.each([REFUSED, { code: "INVALID_LOCKFILE", details: { manager: "pip" } }])(
     "that nobody named and the service cannot read does not fail the scan of npm: %j",
     async (refusal) => {
