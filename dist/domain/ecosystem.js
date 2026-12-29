@@ -1,19 +1,33 @@
+/** What WP-CLI lists of a site. Each list is a file of its own. */
+export const WORDPRESS_LISTS = ["wordpress-plugins", "wordpress-themes"];
+/** The service marks everything that comes from one of these. It leaves npm out. */
+const MARKED_ECOSYSTEMS = ["composer", "pypi", ...WORDPRESS_LISTS];
 export const ECOSYSTEM_NAMES = {
     npm: "npm",
     composer: "Composer",
     pypi: "PyPI",
+    "wordpress-plugins": "WordPress plugins",
+    "wordpress-themes": "WordPress themes",
 };
-/** The service marks everything that comes from another registry than npm. */
+/** Behind the name of a single package. */
+export const PACKAGE_LABELS = {
+    ...ECOSYSTEM_NAMES,
+    "wordpress-plugins": "WordPress plugin",
+    "wordpress-themes": "WordPress theme",
+};
+export function isWordPressList(value) {
+    return WORDPRESS_LISTS.some((list) => list === value);
+}
 export function getEcosystem(entry) {
     const ecosystem = entry?.ecosystem;
-    return ecosystem === "composer" || ecosystem === "pypi" ? ecosystem : "npm";
+    return MARKED_ECOSYSTEMS.find((marked) => marked === ecosystem) ?? "npm";
 }
 /**
  * Counts for a scan that covers another registry than npm. Undefined for one of npm alone. npm is
  * left out when it has no package.
  */
 export function countByEcosystem(ecosystems, packages, malware, vulnerabilities) {
-    const others = ["composer", "pypi"].filter((ecosystem) => Array.isArray(ecosystems) && ecosystems.includes(ecosystem));
+    const others = MARKED_ECOSYSTEMS.filter((ecosystem) => Array.isArray(ecosystems) && ecosystems.includes(ecosystem));
     if (others.length === 0) {
         return undefined;
     }

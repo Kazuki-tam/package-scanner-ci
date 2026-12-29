@@ -1,4 +1,5 @@
 import type { PathFsDeps } from "../support/fs-deps.js";
+import type { WordPressList } from "./ecosystem.js";
 export type PackageManager = "npm" | "pnpm" | "yarn" | "bun";
 export declare function normalizePackageManager(value: string | undefined): PackageManager | undefined;
 /**
@@ -16,6 +17,8 @@ export declare const REQUIREMENTS_FILE = "requirements.txt";
  */
 export declare const PYTHON_LOCKFILES: readonly ["uv.lock", "poetry.lock", "requirements.txt"];
 export declare function describePartialRequirements(fileName: string): string;
+/** Makes each list, in the folder of the site. */
+export declare const WORDPRESS_LIST_COMMANDS: Record<WordPressList, string>;
 export type LockfileLanguage = "npm" | "composer" | "python";
 /** Which language a lockfile is for. A name that nobody knows is left to the package manager. */
 export declare function getLockfileLanguage(fileName: string): LockfileLanguage;

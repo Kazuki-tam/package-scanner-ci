@@ -8,6 +8,8 @@ export { LOCKFILE_CANDIDATES, LOCKFILE_DETECTION_ORDER, PackageManager, detectLo
 export type { ResolveLockfileInputResult } from "./infrastructure/action-inputs.js";
 export { getTrimmedEnv, readFileIfExists, resolveAcceptedVulnerabilitiesInput, resolveComposerInput, resolveDockerfileInput, resolveLockfileInput, resolvePackageJsonInput, resolveWorkingDirectory, } from "./infrastructure/action-inputs.js";
 export { resolvePythonInput } from "./infrastructure/python-input.js";
+export type { WordPressListFile } from "./infrastructure/wordpress-input.js";
+export { resolveWordPressInput } from "./infrastructure/wordpress-input.js";
 export type { ResolvedProject } from "./infrastructure/project-file-input.js";
 export { resolveProjectFile } from "./infrastructure/project-file-input.js";
 export type { AnalyzeResponse, CreateRequestBodyInput } from "./infrastructure/ci-api.js";

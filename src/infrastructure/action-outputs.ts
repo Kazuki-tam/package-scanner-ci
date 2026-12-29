@@ -5,6 +5,7 @@ import {
   describeUnusedAcceptance,
   type UnusedAcceptance,
 } from "../domain/accepted-vulnerability.js";
+import { describeNotices } from "../domain/advisory-source.js";
 import { countByEcosystem, type EcosystemCounts } from "../domain/ecosystem.js";
 import {
   describePackage,
@@ -120,7 +121,7 @@ export interface CiAnalyzeSuccessResponse {
   packages?: unknown[];
   /** Accepted entries that had no effect. Omitted when there is nothing to report. */
   unusedAcceptances?: unknown[];
-  /** What the scan covers: `npm`, `composer` and `pypi`. */
+  /** What the scan covers: `npm`, `composer`, `pypi`, `wordpress-plugins` and `wordpress-themes`. */
   ecosystems?: unknown[];
   /** Set when a requirements.txt seems to name only the direct dependencies. */
   isPartialRequirements?: boolean;
@@ -402,10 +403,18 @@ function formatFindingsTable(findings: Finding[]): string[] {
     "| --- | --- | --- |",
     ...listed.map((finding) => {
       const cells = [describePackage(finding), describeProblem(finding), finding.nextStep];
-      return `| ${cells.map(toSafeMarkdownText).join(" | ")} |`;
+      const [name, problem, nextStep] = cells.map(toSafeMarkdownText);
+      const links = finding.sources.flatMap(({ name: sourceName, url }) =>
+        url ? [` [${toSafeMarkdownText(sourceName)}](${url})`] : [],
+      );
+      return `| ${name} | ${problem}${links.join("")} | ${nextStep} |`;
     }),
     "",
     ...(remaining > 0 ? [`And ${remaining} more packages.`, ""] : []),
+    ...describeNotices(listed.flatMap(({ sources }) => sources)).flatMap((notice) => [
+      `<sub>${toSafeMarkdownText(notice)}</sub>`,
+      "",
+    ]),
   ];
 }
 

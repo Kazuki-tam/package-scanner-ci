@@ -1,7 +1,8 @@
 # PackageScanner GitHub Action
 
 GitHub Action that checks the npm, Composer (PHP) and PyPI (Python) dependencies of
-a repository for known malware and vulnerabilities, through the PackageScanner CI API.
+a repository for known malware and vulnerabilities, and the plugins and themes of a
+WordPress site for known vulnerabilities, through the PackageScanner CI API.
 
 Japanese docs:
 
@@ -17,7 +18,7 @@ The hosted PackageScanner service is available at
 
 - reads `package.json`, a supported lockfile of npm, pnpm, Yarn or Bun,
   `composer.lock`, and a `uv.lock`, `poetry.lock` or `requirements.txt` from the
-  checked-out workspace
+  checked-out workspace, and the lists of WordPress plugins and themes that you name
 - sends their raw contents to `POST https://www.package-scanner.dev/api/ci/analyze`
 - publishes `analysis-id`, `malware-count`, `vulnerability-count`, and
   severity-specific vulnerability counts
@@ -98,6 +99,23 @@ A `requirements.txt` that somebody wrote by hand mostly names the direct
 dependencies only. The action then warns that the others were not checked. See
 [Scan a Python Project](docs/CONSUMER-GUIDE.md#scan-a-python-project).
 
+### WordPress Sites
+
+A site that has its plugins and themes in a `composer.lock` needs no setting. For any
+other site, let [WP-CLI](https://wp-cli.org/) write the lists, and name the files:
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    wordpress-plugins: "wordpress/wp-plugins.json"
+    wordpress-themes: "wordpress/wp-themes.json"
+```
+
+They are checked for known vulnerabilities, not for malware. See
+[Scan a WordPress Site](docs/CONSUMER-GUIDE.md#scan-a-wordpress-site) for how to make
+the files.
+
 ## Inputs
 
 | Input                               | Description                                                                                                                                                                                                                      |
@@ -107,6 +125,8 @@ dependencies only. The action then warns that the others were not checked. See
 | `package-json`                      | Optional `package.json` path relative to `working-directory`. Defaults to `package.json` when that file exists.                                                                                                                  |
 | `composer-lock`                     | Optional `composer.lock` path relative to `working-directory`. Defaults to the one next to the lockfile, or in `working-directory`, when it exists.                                                                              |
 | `python-lock`                       | Optional path to a `uv.lock`, `poetry.lock` or `requirements.txt`, relative to `working-directory`. Defaults to the first of them next to the lockfile, or in `working-directory`.                                               |
+| `wordpress-plugins`                 | Optional path to the output of `wp plugin list --format=json`, relative to `working-directory`. Only scanned when set.                                                                                                           |
+| `wordpress-themes`                  | The same for `wp theme list --format=json`.                                                                                                                                                                                      |
 | `dockerfile`                        | Optional Dockerfile path relative to `working-directory`, to check the versions of Node.js, PHP, Python and WordPress in its base images. Never sent unless set.                                                                 |
 | `package-manager`                   | `npm`, `pnpm`, `yarn`, or `bun` when it cannot be inferred from the lockfile name.                                                                                                                                               |
 | `fail-on-malware`                   | Set to `false` to keep the step green even when malware is found. Default: `true`.                                                                                                                                               |
@@ -175,7 +195,7 @@ By default, the action fails the step when either of the following is true:
 - malware findings are present
 - at least one vulnerability has severity `high` or `critical`
 
-Packages from npm, Composer and PyPI count alike.
+Packages from npm, Composer and PyPI, and the plugins and themes of WordPress, count alike.
 
 The log and the job summary then name the packages, malware first, with the next
 step for each:
@@ -191,7 +211,9 @@ Error: Malware: num2words 0.5.15 (PyPI). Do not install from this lockfile. The 
 The lines with `Do`, `Never` and `Tell a person` come from the service, shortened
 here. They are the same that agents get through MCP and the API, so an agent that
 reads the failed run knows that malware has to go, and that a vulnerability needs
-an update. Up to 20 packages of each kind are listed.
+an update. Up to 20 packages of each kind are listed. Vulnerabilities of WordPress
+plugins and themes come from Wordfence, so the page of each record and the notices
+of its license follow.
 
 You can tune vulnerability-based failures with `fail-on-vulnerability-severity`:
 
@@ -213,7 +235,7 @@ judged causes no warning. The versions come from:
 - Python: the `.python-version` next to the file of Python, and the same Dockerfile.
   The range in a `uv.lock` or `poetry.lock` tells what the project accepts
 - WordPress itself: a `composer.lock` that installs it, and the same Dockerfile.
-  Plugins and themes are not checked
+  Its plugins and themes are [packages of their own](#wordpress-sites)
 - Node.js: `package.json`, and the same Dockerfile
 
 Set `dockerfile` only when the file holds no secrets, for example in `ENV` or
@@ -339,6 +361,7 @@ When this action runs, it may transmit:
 - the contents of a `uv.lock`, `poetry.lock` or `requirements.txt`, without the user
   names, passwords and queries in its addresses, and of the `.python-version` next
   to it
+- the contents of the files that `wordpress-plugins` and `wordpress-themes` name
 - the raw contents of the Dockerfile that `dockerfile` names
 - the inferred or configured package manager
 - the `enable-metadata-check` flag
@@ -351,7 +374,7 @@ This action always sends data to the hosted PackageScanner service at
 `https://www.package-scanner.dev`.
 
 For safety, `working-directory`, `lockfile`, `package-json`, `composer-lock`,
-`python-lock`, `dockerfile`, and `accepted-vulnerabilities` must resolve within the checked-out GitHub workspace.
+`python-lock`, `wordpress-plugins`, `wordpress-themes`, `dockerfile`, and `accepted-vulnerabilities` must resolve within the checked-out GitHub workspace.
 Absolute paths and traversal outside the workspace are rejected. A symbolic link must lead
 to a file of the same name, and nothing is read from `.git`.
 

@@ -26,8 +26,8 @@ It does not attempt to freeze the entire internal backend response schema.
 
 This Action is a Composite Action that:
 
-- resolves `package.json`, supported lockfiles, `composer.lock`, and a file of Python from the
-  checked-out workspace
+- resolves `package.json`, supported lockfiles, `composer.lock`, a file of Python, and the
+  lists of WordPress plugins and themes from the checked-out workspace
 - builds a JSON request for the PackageScanner service
 - sends the request with HTTPS `POST`
 - writes summary values to GitHub Actions outputs
@@ -37,8 +37,8 @@ This Action is a Composite Action that:
 
 This Action does not perform package analysis locally.
 
-It reports findings in packages of npm, Composer and PyPI, which count alike in the
-outputs and for the failure of the step. The service also checks the declared
+It reports findings in packages of npm, Composer and PyPI, and in plugins and themes of
+WordPress, which count alike in the outputs and for the failure of the step. The service also checks the declared
 versions of Node.js, PHP, Python and WordPress (`runtime` in the response). The Action writes a
 workflow warning and a job summary entry for those that need an update. They do
 not change the outputs, and they do not fail the step. It ignores the check of the
@@ -56,6 +56,8 @@ Supported files:
 - `bun.lock`
 - `composer.lock`, with the `.php-version` next to it
 - `uv.lock`, `poetry.lock`, or `requirements.txt`, with the `.python-version` next to it
+- the output of `wp plugin list --format=json` and `wp theme list --format=json`, only
+  when `wordpress-plugins` and `wordpress-themes` name the files
 - a Dockerfile, only when `dockerfile` names it
 
 Not supported:
@@ -92,11 +94,14 @@ Notes:
 - A `requirements.txt` that no input names is left out when it holds no entry. When
   the service cannot read it, the Action leaves it out with a warning and scans the
   other files. Without other files, the step fails.
+- The files of `wordpress-plugins` and `wordpress-themes` can have any name. They are
+  scanned together with the other files, also when `lockfile` names a `composer.lock` or
+  a file of Python. They can be in UTF-8, or in UTF-16 as PowerShell writes it.
 - `composer.json` is not read.
-- The Action requires at least one of `package.json`, a supported lockfile, or a file
-  of Python.
+- The Action requires at least one of `package.json`, a supported lockfile, a file of
+  Python, or a list of WordPress.
 - `working-directory`, `lockfile`, `package-json`, `composer-lock`, `python-lock`,
-  `dockerfile`, and `accepted-vulnerabilities` must resolve within the GitHub workspace. Absolute paths and traversal outside
+  `wordpress-plugins`, `wordpress-themes`, `dockerfile`, and `accepted-vulnerabilities` must resolve within the GitHub workspace. Absolute paths and traversal outside
   the workspace are rejected.
 - A file that is a symbolic link must lead to a file of the same name, and no file
   is read from the `.git` directory. This also holds for the files the Action finds
@@ -124,6 +129,8 @@ public interface.
 | `package-json`                      | string                                       | No       | `""`      | `package.json` path relative to `working-directory`. Uses `package.json` when omitted.                                                                |
 | `composer-lock`                     | string                                       | No       | `""`      | `composer.lock` path relative to `working-directory`. Uses the one next to the lockfile when omitted.                                                 |
 | `python-lock`                       | string                                       | No       | `""`      | Path to a `uv.lock`, `poetry.lock`, or `requirements.txt`, relative to `working-directory`. Uses the first of them next to the lockfile when omitted. |
+| `wordpress-plugins`                 | string                                       | No       | `""`      | Path to the output of `wp plugin list --format=json`, relative to `working-directory`. Only scanned when set.                                         |
+| `wordpress-themes`                  | string                                       | No       | `""`      | Path to the output of `wp theme list --format=json`, relative to `working-directory`. Only scanned when set.                                          |
 | `dockerfile`                        | string                                       | No       | `""`      | Dockerfile path relative to `working-directory`, to check the versions of Node.js, PHP, Python and WordPress. Never sent unless set.                  |
 | `package-manager`                   | `npm \| pnpm \| yarn \| bun`                 | No       | `""`      | Optional override when the package manager cannot be inferred from the lockfile name.                                                                 |
 | `fail-on-malware`                   | string                                       | No       | `"true"`  | If set to `"false"`, the step stays successful even when malware is detected.                                                                         |
@@ -164,10 +171,11 @@ Notes:
   severity-specific counts.
 - Severity-specific counts are derived from normalized vulnerability severities.
 - When `GITHUB_STEP_SUMMARY` is available, the Action also writes a Markdown
-  summary table for human-readable CI output. For a scan with a `composer.lock` or a
-  file of Python, a second table counts the findings of each registry apart.
+  summary table for human-readable CI output. For a scan with a `composer.lock`, a
+  file of Python or a list of WordPress, a second table counts the findings of each apart.
 - The log and the summary list the malware, and the vulnerabilities that fail the step,
-  with the next step for each package, up to 20 of each kind. Their wording can change in
+  with the next step for each package, up to 20 of each kind. For a vulnerability that
+  Wordfence describes, the page of the record and the notices of its license follow. Their wording can change in
   any release, so use the outputs in scripts.
 
 ## 7. What the Action Sends
@@ -194,6 +202,8 @@ Request body shape:
   "phpVersionContent": "string, optional",
   "pythonLockContent": "string, optional",
   "pythonVersionContent": "string, optional",
+  "wordpressPluginsContent": "string, optional",
+  "wordpressThemesContent": "string, optional",
   "dockerfileContent": "string, optional",
   "options": {
     "enableMetadataCheck": true,
@@ -236,6 +246,8 @@ Behavior:
   User names, passwords and queries are removed from the addresses in it
 - `pythonVersionContent` is the `.python-version` next to that file. It is included when
   the file exists and is not empty
+- `wordpressPluginsContent` and `wordpressThemesContent` are the files that
+  `wordpress-plugins` and `wordpress-themes` name
 - `dockerfileContent` is included only when `dockerfile` is set
 - `options.enableMetadataCheck` is included only when
   `enable-metadata-check: "true"`
@@ -255,7 +267,8 @@ Behavior:
 Validation rules enforced by the Action before sending:
 
 - At least one of `lockfileContent`, `packageJsonContent`,
-  `composerLockContent`, or `pythonLockContent` must exist
+  `composerLockContent`, `pythonLockContent`, `wordpressPluginsContent`, or
+  `wordpressThemesContent` must exist
 - If a lockfile is sent, the package manager must be known.
   `package-manager` is matched case-insensitively and must be `npm`, `pnpm`,
   `yarn`, or `bun`.
@@ -303,6 +316,7 @@ The Action may transmit:
 - the contents of a `uv.lock`, `poetry.lock` or `requirements.txt`, without the user
   names, passwords and queries in its addresses, and of the `.python-version` next
   to it
+- the contents of the files that `wordpress-plugins` and `wordpress-themes` name
 - the raw contents of the Dockerfile that `dockerfile` names
 - the inferred or configured package manager
 - the metadata-check flag
@@ -327,10 +341,13 @@ The Action fails in the following situations:
 - the configured `python-lock` does not exist, or a file of Python is empty, apart from a
   `requirements.txt` that no input names
 - `lockfile` and `python-lock` both name a file of Python
+- the file that `wordpress-plugins` or `wordpress-themes` names does not exist or is
+  empty, both name the same file, or the service cannot read one
+- a list of WordPress was sent, and the response does not tell that it was checked
 - a file of Python was sent, and the response does not tell that it was checked
 - a `composer.lock` was sent, and the response does not tell that it was checked
 - a lockfile is available but the package manager cannot be determined
-- neither a supported lockfile, a file of Python, nor `package.json` is available
+- neither a supported lockfile, a file of Python, a list of WordPress, nor `package.json` is available
 - the API returns a non-success status with either a JSON or non-JSON body
 - the HTTP response is not valid JSON on an otherwise successful response
 - a successful response is not a JSON object, or `malware`, `vulnerabilities`, or
@@ -362,6 +379,9 @@ Representative error messages:
 - `PackageScanner: uv.lock is empty: ...`
 - `PackageScanner: lockfile and python-lock both name a file of Python. Set only one of them.`
 - `PackageScanner: the service did not check the file of Python.`
+- `PackageScanner: wordpress-plugins file not found: ...`
+- `PackageScanner: wordpress-themes file is empty: ... Check that "wp theme list --format=json" works.`
+- `PackageScanner: the service did not check the file of wordpress-plugins.`
 - `PackageScanner: dockerfile not found or empty: ...`
 - `PackageScanner: the service did not check composer.lock.`
 - `PackageScanner: could not determine package manager. Set package-manager input (npm, pnpm, yarn, or bun).`
@@ -373,7 +393,7 @@ Representative error messages:
 - `PackageScanner: request failed (502) with non-JSON response.`
 - `PackageScanner: response was not valid JSON.`
 - `PackageScanner: response JSON must be an object.`
-- `PackageScanner: package-manager must be npm, pnpm, yarn, or bun. composer.lock and the files of Python need none.`
+- `PackageScanner: package-manager must be npm, pnpm, yarn, or bun. composer.lock, the files of Python and the lists of WordPress need none.`
 - `PackageScanner: request timed out after 120000ms.`
 - `PackageScanner: request failed before a response was received.`
 - `PackageScanner: blocking vulnerabilities detected at or above high: 1`
@@ -404,7 +424,7 @@ The Action expects a JSON response that can provide:
     "vulnerabilityUncheckedCount": 0
   },
   "unusedAcceptances": [],
-  "ecosystems": ["npm", "composer", "pypi"],
+  "ecosystems": ["npm", "composer", "pypi", "wordpress-plugins", "wordpress-themes"],
   "isPartialRequirements": true,
   "assessment": { "actions": [], "handling": [] },
   "runtime": [],
@@ -433,9 +453,11 @@ The Action uses these values as follows:
 - `save` -> `scan-url` when `status` is `saved`. When it is `refused`, its `code`
   and `message` become a workflow warning or notice. Only `/api/ci/scans` sends the field
 - `code` of a rejected request -> error message
-- `ecosystems` -> tells that `composer.lock` and the file of Python were checked. With
-  `packages` and the findings, whose entries have `ecosystem: "composer"` or `"pypi"`, it
-  makes the table of registries in the job summary
+- `ecosystems` -> tells that `composer.lock`, the file of Python and the lists of
+  WordPress were checked. With `packages` and the findings, whose entries have the same
+  names in `ecosystem` (none for npm), it makes the second table in the job summary
+- `source` of a vulnerability -> the page of its record, and the notices of the license
+  below the packages
 - `isPartialRequirements` -> a workflow warning and a job summary entry, because a
   `requirements.txt` seems to name only the direct dependencies
 - `assessment.actions` -> the next step for each package that is malware or fails the step.

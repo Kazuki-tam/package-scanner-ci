@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { resolveAcceptedVulnerabilitiesInput, resolveComposerInput, resolveDockerfileInput, resolveLockfileDirectory, resolveLockfileInput, resolvePackageJsonInput, resolveProjectFile, resolvePythonInput, resolveWorkingDirectory, isPythonFileRefused, listVulnerabilitiesAtOrAboveSeverity, normalizeVulnerabilitySeverityThreshold, parseCiAnalyzeSuccessResponse, writeGitHubOutputs, writeGitHubStepSummary, createRequestFailedMessage, createRequestBody, getApiUrl, parseJsonResponseText, postAnalyzeRequest, } from "../infrastructure/index.js";
+import { resolveAcceptedVulnerabilitiesInput, resolveComposerInput, resolveDockerfileInput, resolveLockfileDirectory, resolveLockfileInput, resolvePackageJsonInput, resolveProjectFile, resolvePythonInput, resolveWordPressInput, resolveWorkingDirectory, isPythonFileRefused, listVulnerabilitiesAtOrAboveSeverity, normalizeVulnerabilitySeverityThreshold, parseCiAnalyzeSuccessResponse, writeGitHubOutputs, writeGitHubStepSummary, createRequestFailedMessage, createRequestBody, getApiUrl, parseJsonResponseText, postAnalyzeRequest, } from "../infrastructure/index.js";
 import { isLockfileName } from "../domain/lockfile.js";
 import { listFindings, listHandling } from "../domain/finding.js";
 import { formatFindings, formatUncheckedPackages } from "./format-findings.js";
@@ -32,13 +32,18 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
     const packageJsonContent = resolvePackageJsonInput(workingDirectory, env, readDeps);
     const composerFiles = resolveComposerInput(workingDirectory, env, readDeps);
     let pythonFiles = resolvePythonInput(workingDirectory, env, readDeps);
-    // Without a file of npm, only the other lockfiles tell where the app is.
+    const wordpressFiles = resolveWordPressInput(workingDirectory, env, readDeps);
+    const findList = (list) => wordpressFiles.find((file) => file.list === list)?.content;
+    // Without a file of npm, only the other files tell where the app is.
     const appDirectories = [
-        ...(lockfileContent || packageJsonContent || !(composerFiles || pythonFiles)
+        ...(lockfileContent ||
+            packageJsonContent ||
+            !(composerFiles || pythonFiles || wordpressFiles.length > 0)
             ? [resolveLockfileDirectory(workingDirectory, env, pathModule)]
             : []),
         ...(composerFiles ? [composerFiles.directory] : []),
         ...(pythonFiles ? [pythonFiles.directory] : []),
+        ...wordpressFiles.map(({ directory }) => directory),
     ];
     const isSaveRequested = env.PACKAGE_SCANNER_SAVE_TO_PROJECT === "true";
     const projectFile = isSaveRequested
@@ -53,6 +58,8 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
         packageJsonContent,
         composerLockContent: composerFiles?.composerLockContent,
         phpVersionContent: composerFiles?.phpVersionContent,
+        wordpressPluginsContent: findList("wordpress-plugins"),
+        wordpressThemesContent: findList("wordpress-themes"),
         dockerfileContent: resolveDockerfileInput(workingDirectory, env, readDeps),
         enableMetadataCheck: env.PACKAGE_SCANNER_ENABLE_METADATA_CHECK === "true",
         acceptedVulnerabilities: resolveAcceptedVulnerabilitiesInput(workingDirectory, env, readDeps),
@@ -81,7 +88,7 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
         return { savedResponse, response };
     };
     let { savedResponse, response } = await scan();
-    const hasOtherFiles = Boolean(lockfileContent || packageJsonContent || composerFiles);
+    const hasOtherFiles = Boolean(lockfileContent || packageJsonContent || composerFiles || wordpressFiles.length > 0);
     if (pythonFiles?.isGuessed && hasOtherFiles && isPythonFileRefused(response)) {
         writeStdout(formatSkippedRequirementsWarning(pythonFiles.fileName));
         pythonFiles = undefined;
@@ -97,6 +104,11 @@ export async function runPackageScannerAction({ env = process.env, cwd = process
     }
     if (pythonFiles && !parsed.ecosystems.includes("pypi")) {
         throw new Error("PackageScanner: the service did not check the file of Python.");
+    }
+    for (const { list } of wordpressFiles) {
+        if (!parsed.ecosystems.includes(list)) {
+            throw new Error(`PackageScanner: the service did not check the file of ${list}.`);
+        }
     }
     const scanUrl = savedResponse ? reportSaveOutcome(result, writeStdout) : undefined;
     const failOnMalware = env.PACKAGE_SCANNER_FAIL_ON_MALWARE !== "false";

@@ -1,4 +1,5 @@
-import { ECOSYSTEM_NAMES, getEcosystem } from "./ecosystem.js";
+import { readSource } from "./advisory-source.js";
+import { getEcosystem, isWordPressList, PACKAGE_LABELS } from "./ecosystem.js";
 import { getVulnerabilitySeverity } from "./vulnerability.js";
 /**
  * A pull request can put any text into a lockfile, and an agent may read the log. So a name or a
@@ -74,6 +75,7 @@ export function listFindings(malware, vulnerabilities, assessment) {
                 type: "malware",
                 ...toPackageLabel(entry),
                 advisoryIds: toTokens(action.advisoryIds),
+                sources: [],
                 origin: describeOrigin(action),
                 nextStep: describeMalwareStep(action),
             };
@@ -82,14 +84,21 @@ export function listFindings(malware, vulnerabilities, assessment) {
             .map(([key, entries]) => {
             const action = actions.get(key) ?? {};
             const severities = entries.map((entry) => getVulnerabilitySeverity(entry) ?? "unknown");
+            const label = toPackageLabel(entries[0]);
+            const advisories = new Map(entries.flatMap((entry) => {
+                const id = toToken(toFields(entry).vulnId);
+                return id ? [[id, readSource(entry)]] : [];
+            }));
             return {
                 type: "vulnerability",
-                ...toPackageLabel(entries[0]),
+                ...label,
                 severity: SEVERITIES.find((severity) => severities.some((it) => it === severity)),
-                advisoryIds: [
-                    ...new Set(entries.flatMap((entry) => toToken(toFields(entry).vulnId) ?? [])),
-                ],
-                origin: describeOrigin(action),
+                advisoryIds: [...advisories.keys()],
+                sources: [...advisories.values()]
+                    .slice(0, MAX_LISTED_DETAILS)
+                    .flatMap((source) => source ?? []),
+                // Nothing brings in a plugin or a theme.
+                origin: isWordPressList(label.ecosystem) ? undefined : describeOrigin(action),
                 nextStep: describeVulnerabilityStep(action),
             };
         })
@@ -101,7 +110,7 @@ export function limitFindings(findings) {
     return { listed, remaining: findings.length - listed.length };
 }
 export function describePackage({ name, version, ecosystem }) {
-    return `${name} ${version} (${ECOSYSTEM_NAMES[ecosystem]})`;
+    return `${name} ${version} (${PACKAGE_LABELS[ecosystem]})`;
 }
 /** Such as `high, GHSA-…` or `malware, MAL-…`. */
 export function describeProblem({ type, severity, advisoryIds }) {

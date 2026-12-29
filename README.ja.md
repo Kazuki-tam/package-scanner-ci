@@ -3,7 +3,7 @@
 英語版: [README.md](README.md)
 
 リポジトリの npm、Composer（PHP）、PyPI（Python）の依存関係に、既知のマルウェアや脆弱性がないかを、
-PackageScanner CI API で調べる GitHub Action です。
+PackageScanner CI API で調べる GitHub Action です。WordPress サイトのプラグインとテーマに、既知の脆弱性がないかも調べられます。
 
 ホスト版 PackageScanner サービスは
 `https://www.package-scanner.dev` で提供されており、製品概要は
@@ -11,10 +11,10 @@ PackageScanner CI API で調べる GitHub Action です。
 
 ## この Action が行うこと
 
-- チェックアウト済みワークスペースから `package.json`、npm・pnpm・Yarn・Bun の対応ロックファイル、`composer.lock`、`uv.lock`・`poetry.lock`・`requirements.txt` のどれかを読み取ります
+- チェックアウト済みワークスペースから `package.json`、npm・pnpm・Yarn・Bun の対応ロックファイル、`composer.lock`、`uv.lock`・`poetry.lock`・`requirements.txt` のどれかを読み取ります。WordPress のプラグインとテーマの一覧も、指定すれば読み取ります
 - それらの生データを `POST https://www.package-scanner.dev/api/ci/analyze` に送信します
 - `analysis-id`、`malware-count`、`vulnerability-count`、および重大度別の脆弱性件数を出力します
-- 脆弱性を確認できなかったパッケージがあるときと、指定されている Node.js、PHP、Python のバージョンに更新が必要なときに警告を出します
+- 脆弱性を確認できなかったパッケージがあるときと、指定されている Node.js、PHP、Python、WordPress のバージョンに更新が必要なときに警告を出します
 - step を失敗させたパッケージの名前と、次にすることを、ログと job summary に出します
 - 理由と期限を付けて受け入れた脆弱性では、step を失敗させないようにできます
 - デフォルトでは、マルウェアまたは `high` / `critical` の脆弱性が見つかったときに step を失敗させます
@@ -79,6 +79,20 @@ npm のロックファイルと同じ場所か、`working-directory` にある `
 
 手で書いた `requirements.txt` には、多くの場合、直接依存だけが書かれています。そのときは、間接依存を調べていないことを警告で知らせます。詳しくは [Python のプロジェクトをスキャンする](docs/CONSUMER-GUIDE.ja.md#python-のプロジェクトをスキャンする)を参照してください。
 
+### WordPress サイト
+
+プラグインとテーマを Composer で管理しているサイトは、`composer.lock` があれば設定なしで調べられます。Composer を使わないサイトでは、[WP-CLI](https://wp-cli.org/ja/) で一覧を作り、そのファイルを指定します。
+
+```yaml
+- id: scan
+  uses: Kazuki-tam/package-scanner-ci@v1
+  with:
+    wordpress-plugins: "wordpress/wp-plugins.json"
+    wordpress-themes: "wordpress/wp-themes.json"
+```
+
+調べるのは既知の脆弱性だけで、マルウェアは対象外です。ファイルの作り方は、[WordPress サイトをスキャンする](docs/CONSUMER-GUIDE.ja.md#wordpress-サイトをスキャンする)を参照してください。
+
 ## Inputs
 
 | Input                               | 説明                                                                                                                                                                                                                                                              |
@@ -88,7 +102,9 @@ npm のロックファイルと同じ場所か、`working-directory` にある `
 | `package-json`                      | `working-directory` からの相対パスで指定する任意の `package.json` です。ファイルが存在する場合はデフォルトで `package.json` を読みます。                                                                                                                          |
 | `composer-lock`                     | `working-directory` からの相対パスで指定する任意の `composer.lock` です。未指定時は、ロックファイルと同じ場所か `working-directory` にあれば読みます。                                                                                                            |
 | `python-lock`                       | `working-directory` からの相対パスで指定する任意の `uv.lock`、`poetry.lock`、`requirements.txt` です。未指定時は、ロックファイルと同じ場所か `working-directory` にあるものを、この順で探します。                                                                 |
-| `dockerfile`                        | `working-directory` からの相対パスで指定する任意の Dockerfile です。ベースイメージの Node.js、PHP、Python のバージョンを調べます。指定しなければ送信しません。                                                                                                    |
+| `wordpress-plugins`                 | `wp plugin list --format=json` の出力を保存したファイルを、`working-directory` からの相対パスで指定します（任意）。指定したときだけ調べます。                                                                                                                     |
+| `wordpress-themes`                  | `wp theme list --format=json` の出力を保存したファイルです。指定のしかたは `wordpress-plugins` と同じです。                                                                                                                                                       |
+| `dockerfile`                        | `working-directory` からの相対パスで指定する任意の Dockerfile です。ベースイメージの Node.js、PHP、Python、WordPress のバージョンを調べます。指定しなければ送信しません。                                                                                         |
 | `package-manager`                   | ロックファイル名から判定できない場合に `npm`、`pnpm`、`yarn`、`bun` を明示指定します。                                                                                                                                                                            |
 | `fail-on-malware`                   | マルウェアが見つかっても step を成功扱いにしたい場合は `false` を指定します。デフォルトは `true` です。                                                                                                                                                           |
 | `fail-on-vulnerability-severity`    | step を失敗させる最小の脆弱性重大度です。`off`、`low`、`moderate`、`high`、`critical` を指定でき、デフォルトは `high` です。                                                                                                                                      |
@@ -155,7 +171,7 @@ PR コメントに使う例:
 - マルウェア検出結果が存在する
 - `high` または `critical` の脆弱性が 1 件以上存在する
 
-npm、Composer、PyPI のパッケージを区別せずに数えます。
+npm、Composer、PyPI のパッケージと、WordPress のプラグインとテーマを、区別せずに数えます。
 
 step が失敗すると、ログと job summary に、原因のパッケージと次にすることを、マルウェアから順に出します。
 
@@ -167,7 +183,7 @@ Error: Malware: num2words 0.5.15 (PyPI). Do not install from this lockfile. The 
   Tell a person: Report it at once, even if you can fix it.
 ```
 
-`Do`、`Never`、`Tell a person` の行はサービスから届く決まりで、ここでは一部を省いています。MCP や API でエージェントに渡すものと同じ内容です。失敗した実行のログを読むエージェントにも、マルウェアは取り除き、脆弱性は修正版へ更新することが伝わります。それぞれ20パッケージまで表示します。
+`Do`、`Never`、`Tell a person` の行はサービスから届く決まりで、ここでは一部を省いています。MCP や API でエージェントに渡すものと同じ内容です。失敗した実行のログを読むエージェントにも、マルウェアは取り除き、脆弱性は修正版へ更新することが伝わります。それぞれ20パッケージまで表示します。WordPress のプラグインとテーマの脆弱性は Wordfence のデータなので、該当ページのリンクとライセンスの表示も加えます。
 
 脆弱性による失敗条件は `fail-on-vulnerability-severity` で調整できます。
 
@@ -177,12 +193,13 @@ Error: Malware: num2words 0.5.15 (PyPI). Do not install from this lockfile. The 
 - `high`: `high` または `critical` で失敗させる
 - `critical`: `critical` のみで失敗させる
 
-### Node.js、PHP、Python、パッケージマネージャー
+### Node.js、PHP、Python、WordPress、パッケージマネージャー
 
-指定されている Node.js、PHP、Python のバージョンにセキュリティ修正が入っていないときと、サポートが終了しているときは、警告を出します。step は失敗しません。判定できなかったバージョンには、警告を出しません。バージョンは次のファイルから読み取ります。
+指定されている Node.js、PHP、Python、WordPress のバージョンにセキュリティ修正が入っていないときと、サポートが終了しているときは、警告を出します。step は失敗しません。判定できなかったバージョンには、警告を出しません。バージョンは次のファイルから読み取ります。
 
 - PHP: `composer.lock` と同じ場所にある `.php-version` と、`dockerfile` で指定した Dockerfile のベースイメージ。`composer.lock` にある `^8.2` のような範囲は、プロジェクトが対応するバージョンで、実際に動くバージョンではありません
 - Python: Python のファイルと同じ場所にある `.python-version` と、同じ Dockerfile。`uv.lock` や `poetry.lock` にある範囲は、プロジェクトが対応するバージョンです
+- WordPress 本体: WordPress をインストールする `composer.lock` と、同じ Dockerfile。プラグインとテーマは、[別に調べます](#wordpress-サイト)
 - Node.js: `package.json` と、同じ Dockerfile
 
 Dockerfile は PackageScanner に送信されます。`ENV` や `ARG` などに秘密の情報がないことを確かめてから、`dockerfile` を指定してください。指定しなければ送信しません。
@@ -278,6 +295,7 @@ Secrets の登録は要りません。GitHub が実行ごとに発行する署�
 - `package.json` の生内容
 - `composer.lock` と、同じ場所にある `.php-version` の生内容
 - `uv.lock`、`poetry.lock`、`requirements.txt` のどれかと、同じ場所にある `.python-version` の内容。ファイル内の URL にあるユーザー名、パスワード、クエリは、送る前に取り除きます
+- `wordpress-plugins` と `wordpress-themes` で指定したファイルの内容
 - `dockerfile` で指定した Dockerfile の生内容
 - 推定または設定されたパッケージマネージャ
 - `enable-metadata-check` フラグ
@@ -286,7 +304,7 @@ Secrets の登録は要りません。GitHub が実行ごとに発行する署�
 
 この Action は常に `https://www.package-scanner.dev` 上のホスト版 PackageScanner サービスへデータを送信します。
 
-安全のため、`working-directory`、`lockfile`、`package-json`、`composer-lock`、`python-lock`、`dockerfile`、`accepted-vulnerabilities` はチェックアウト済み GitHub workspace 内に解決されなければなりません。絶対パスや workspace 外へのパストラバーサルは拒否されます。
+安全のため、`working-directory`、`lockfile`、`package-json`、`composer-lock`、`python-lock`、`wordpress-plugins`、`wordpress-themes`、`dockerfile`、`accepted-vulnerabilities` はチェックアウト済み GitHub workspace 内に解決されなければなりません。絶対パスや workspace 外へのパストラバーサルは拒否されます。
 
 ## 要件
 
