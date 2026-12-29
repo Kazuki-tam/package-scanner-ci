@@ -11,8 +11,8 @@ const RUNTIME_NAMES = {
     python: "Python",
 };
 /**
- * Describes the declared versions of Node.js, PHP and Python that need an update. Ranges that also allow a
- * patched release are left out, because they do not tell what runs.
+ * Describes the declared versions of Node.js, PHP and Python that need an update. Ranges that
+ * also allow a patched release are left out, because they do not tell what runs.
  */
 export function describeOutdatedRuntimes(runtime) {
     const checks = Array.isArray(runtime) ? runtime : [];

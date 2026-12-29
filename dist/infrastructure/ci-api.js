@@ -119,9 +119,17 @@ export function parseJsonResponseText(text) {
         throw new Error("PackageScanner: response was not valid JSON.");
     }
 }
-const ERROR_HINTS = {
-    INVALID_PYTHON_FILE: " The file of Python must be a uv.lock, a poetry.lock, or a requirements.txt that names packages itself.",
-};
+/** The file that each manager of an INVALID_LOCKFILE error stands for. */
+const LOCKFILE_OF_MANAGER = new Map([
+    ["npm", "package-lock.json"],
+    ["pnpm", "pnpm-lock.yaml"],
+    ["yarn", "yarn.lock"],
+    ["bun", "bun.lock"],
+    ["composer", "composer.lock"],
+    ["uv", "uv.lock"],
+    ["poetry", "poetry.lock"],
+    ["pip", "requirements.txt"],
+]);
 const ACCEPTED_VULNERABILITIES_PATH = "options.acceptedVulnerabilities";
 const MAX_LISTED_ISSUES = 10;
 /**
@@ -144,6 +152,18 @@ function readErrorCode(response) {
     const code = response?.code;
     return typeof code === "string" && /^[A-Z][A-Z_]{0,63}$/.test(code) ? code : undefined;
 }
+function readErrorManager(response) {
+    return response?.details?.manager;
+}
+/** What to look at, when the service refuses a file. With several, the code alone does not tell. */
+function describeRefusedFile(response) {
+    const code = readErrorCode(response);
+    if (code === "INVALID_PYTHON_FILE") {
+        return " The file of Python must be a uv.lock, a poetry.lock, or a requirements.txt that names packages itself.";
+    }
+    const file = LOCKFILE_OF_MANAGER.get(readErrorManager(response));
+    return code === "INVALID_LOCKFILE" && file ? ` The ${file} could not be read.` : "";
+}
 /** Whether the service could not read the file of Python, and nothing else was wrong before. */
 export function isPythonFileRefused({ status, text }) {
     if (status !== 400) {
@@ -153,7 +173,7 @@ export function isPythonFileRefused({ status, text }) {
         const response = JSON.parse(text);
         const code = readErrorCode(response);
         return (code === "INVALID_PYTHON_FILE" ||
-            (code === "INVALID_LOCKFILE" && response?.details?.manager === "pip"));
+            (code === "INVALID_LOCKFILE" && readErrorManager(response) === "pip"));
     }
     catch {
         return false;
@@ -169,7 +189,7 @@ export function createRequestFailedMessage(status, responseText) {
             return `PackageScanner: the accepted-vulnerabilities list was rejected (${status}): ${listed.join("; ")}${remaining > 0 ? `; and ${remaining} more` : ""}`;
         }
         const code = readErrorCode(response);
-        return `PackageScanner: request failed (${status}) with JSON response.${code ? ` Error code: ${code}.` : ""}${ERROR_HINTS[code ?? ""] ?? ""}`;
+        return `PackageScanner: request failed (${status}) with JSON response.${code ? ` Error code: ${code}.` : ""}${describeRefusedFile(response)}`;
     }
     catch {
         return `PackageScanner: request failed (${status}) with non-JSON response.`;

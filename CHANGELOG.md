@@ -33,7 +33,8 @@ versioning for its public GitHub Action behavior.
   When one is in or below the directory of a `.package-scanner.json` above the scanned
   app, the scan is checked but not saved, with a warning. Put a file next to the
   lockfile of each app
-- the message for a request that the service refuses has the error code
+- the message for a request that the service refuses has the error code, and names
+  the lockfile that could not be read
 
 ### Security
 

@@ -195,10 +195,17 @@ export function parseJsonResponseText(text: string): unknown {
   }
 }
 
-const ERROR_HINTS: Record<string, string | undefined> = {
-  INVALID_PYTHON_FILE:
-    " The file of Python must be a uv.lock, a poetry.lock, or a requirements.txt that names packages itself.",
-};
+/** The file that each manager of an INVALID_LOCKFILE error stands for. */
+const LOCKFILE_OF_MANAGER = new Map<unknown, string>([
+  ["npm", "package-lock.json"],
+  ["pnpm", "pnpm-lock.yaml"],
+  ["yarn", "yarn.lock"],
+  ["bun", "bun.lock"],
+  ["composer", "composer.lock"],
+  ["uv", "uv.lock"],
+  ["poetry", "poetry.lock"],
+  ["pip", "requirements.txt"],
+]);
 
 const ACCEPTED_VULNERABILITIES_PATH = "options.acceptedVulnerabilities";
 const MAX_LISTED_ISSUES = 10;
@@ -229,6 +236,21 @@ function readErrorCode(response: unknown): string | undefined {
   return typeof code === "string" && /^[A-Z][A-Z_]{0,63}$/.test(code) ? code : undefined;
 }
 
+function readErrorManager(response: unknown): unknown {
+  return (response as { details?: { manager?: unknown } } | null)?.details?.manager;
+}
+
+/** What to look at, when the service refuses a file. With several, the code alone does not tell. */
+function describeRefusedFile(response: unknown): string {
+  const code = readErrorCode(response);
+
+  if (code === "INVALID_PYTHON_FILE") {
+    return " The file of Python must be a uv.lock, a poetry.lock, or a requirements.txt that names packages itself.";
+  }
+  const file = LOCKFILE_OF_MANAGER.get(readErrorManager(response));
+  return code === "INVALID_LOCKFILE" && file ? ` The ${file} could not be read.` : "";
+}
+
 /** Whether the service could not read the file of Python, and nothing else was wrong before. */
 export function isPythonFileRefused({ status, text }: AnalyzeResponse): boolean {
   if (status !== 400) {
@@ -236,11 +258,11 @@ export function isPythonFileRefused({ status, text }: AnalyzeResponse): boolean 
   }
 
   try {
-    const response = JSON.parse(text) as { details?: { manager?: unknown } } | null;
+    const response = JSON.parse(text) as unknown;
     const code = readErrorCode(response);
     return (
       code === "INVALID_PYTHON_FILE" ||
-      (code === "INVALID_LOCKFILE" && response?.details?.manager === "pip")
+      (code === "INVALID_LOCKFILE" && readErrorManager(response) === "pip")
     );
   } catch {
     return false;
@@ -261,7 +283,7 @@ export function createRequestFailedMessage(status: number, responseText: string)
 
     const code = readErrorCode(response);
 
-    return `PackageScanner: request failed (${status}) with JSON response.${code ? ` Error code: ${code}.` : ""}${ERROR_HINTS[code ?? ""] ?? ""}`;
+    return `PackageScanner: request failed (${status}) with JSON response.${code ? ` Error code: ${code}.` : ""}${describeRefusedFile(response)}`;
   } catch {
     return `PackageScanner: request failed (${status}) with non-JSON response.`;
   }

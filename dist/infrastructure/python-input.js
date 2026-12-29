@@ -56,14 +56,16 @@ export function resolvePythonInput(dir, env, { existsSync = fs.existsSync, readF
 }
 /**
  * Takes user names, passwords and queries out of addresses, such as that of a private index in a
- * requirements.txt. The service needs neither of them.
+ * requirements.txt. The service needs none of them.
  */
 export function removeCredentials(content) {
-    return content.replace(/[^\s"']+/g, (word) => {
+    // First on their own, because a password can hold the characters that end an address below.
+    const withoutUsers = content.replace(/:\/\/[^\s/"]*@/g, "://");
+    return withoutUsers.replace(/[^\s"']+/g, (word) => {
         if (!word.includes("://")) {
             return word;
         }
-        const [address, ...fragment] = word.replace(/:\/\/[^/]*@/g, "://").split("#");
+        const [address, ...fragment] = word.split("#");
         const [location] = address.split("?");
         return [location, ...fragment].join("#");
     });

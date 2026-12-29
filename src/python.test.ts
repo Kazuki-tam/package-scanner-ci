@@ -295,7 +295,9 @@ describe("a requirements.txt", () => {
     write("requirements.txt", REQUIREMENTS);
     respond = () =>
       Response.json({ code: "INVALID_LOCKFILE", details: { manager: "npm" } }, { status: 400 });
-    await expect(run()).rejects.toThrow(/Error code: INVALID_LOCKFILE\.$/);
+    await expect(run()).rejects.toThrow(
+      /Error code: INVALID_LOCKFILE\. The package-lock\.json could not be read\.$/,
+    );
 
     respond = () => new Response("<html>", { status: 400 });
     await expect(run()).rejects.toThrow(/non-JSON/);
@@ -318,6 +320,7 @@ describe("the addresses in a file of Python", () => {
 
   it.each([
     ["-i https://__token__:a@b:c@host.example/simple", "-i https://host.example/simple"],
+    ["-i https://ci:it's?a#b@host.example/simple", "-i https://host.example/simple"],
     ["-f 'https://x.example/f?sig=secret' # note", "-f 'https://x.example/f' # note"],
     ["a @ git+ssh://git@github.com/o/a@v1#egg=a", "a @ git+ssh://github.com/o/a@v1#egg=a"],
     ["a @ https://x.example/a.whl?token=t#sha256=1", "a @ https://x.example/a.whl#sha256=1"],

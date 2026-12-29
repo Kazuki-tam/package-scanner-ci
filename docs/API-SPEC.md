@@ -369,7 +369,7 @@ Representative error messages:
 - `PackageScanner: working-directory must stay within the GitHub workspace.`
 - `PackageScanner: lockfile path must stay within the GitHub workspace.`
 - `PackageScanner: request failed (500) with JSON response.`
-- `PackageScanner: request failed (400) with JSON response. Error code: INVALID_LOCKFILE.`
+- `PackageScanner: request failed (400) with JSON response. Error code: INVALID_LOCKFILE. The uv.lock could not be read.`
 - `PackageScanner: request failed (502) with non-JSON response.`
 - `PackageScanner: response was not valid JSON.`
 - `PackageScanner: response JSON must be an object.`

@@ -19,7 +19,7 @@ export interface PythonFiles {
 export declare function resolvePythonInput(dir: string, env: NodeJS.ProcessEnv, { existsSync, readFileSync, realpathSync, pathModule, }?: PathFsDeps): PythonFiles | undefined;
 /**
  * Takes user names, passwords and queries out of addresses, such as that of a private index in a
- * requirements.txt. The service needs neither of them.
+ * requirements.txt. The service needs none of them.
  */
 export declare function removeCredentials(content: string): string;
 //# sourceMappingURL=python-input.d.ts.map
