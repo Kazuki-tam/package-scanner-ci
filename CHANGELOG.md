@@ -7,6 +7,11 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+### Documentation
+
+- explain that PackageScanner checks saved scans again every day, so a scheduled
+  workflow is not needed for that
+
 ## [1.4.1] - 2026-12-28
 
 ### Security

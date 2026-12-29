@@ -353,6 +353,10 @@ jobs:
 
 Good to know:
 
+- PackageScanner checks the packages of the latest saved scan again every day, so
+  you need no scheduled workflow to hear of new vulnerabilities and malware. The
+  check knows the dependencies as of that scan, which a run on every `push` keeps
+  up to date. It stops when no scan has been saved for 90 days.
 - Only `push`, `schedule`, and `workflow_dispatch` runs on the linked branch are
   saved. Runs for other events, such as `pull_request`, are only checked, because
   they can hold changes that are not on the branch.
@@ -458,7 +462,12 @@ jobs:
 ## Example: Daily Scheduled Scan
 
 This is useful when you want to catch newly disclosed malware or
-vulnerabilities even if your lockfile has not changed recently:
+vulnerabilities even if your lockfile has not changed recently.
+
+You do not need it for that if you [save the scans to a project](#save-scans-to-a-project),
+because PackageScanner then checks the latest one again every day. Keep it if a
+workflow should fail when something is found, or to have the versions of
+languages and package managers checked again, which the daily check leaves out:
 
 ```yaml
 name: PackageScanner Daily Check
