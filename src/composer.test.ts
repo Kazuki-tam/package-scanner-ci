@@ -203,7 +203,26 @@ describe("the versions of PHP and Node.js", () => {
     expect(log).toEqual([
       "::warning title=PackageScanner::PHP 8.4.1 in .php-version lacks security fixes, update to 8.4.29; Node.js node:16 in Dockerfile gets no more security fixes. This does not fail the step.",
     ]);
-    expect(readSummary()).toContain("Outdated language versions");
+    expect(readSummary()).toContain("Outdated versions");
+  });
+
+  it("name WordPress, which comes with a composer.lock", async () => {
+    write("composer.lock", COMPOSER_LOCK);
+    answer.runtime = [
+      {
+        name: "wordpress",
+        source: "composer-lock",
+        value: "6.9.1",
+        status: "update-required",
+        fixedVersion: "6.9.12",
+        latestVersion: "7.2",
+      },
+    ];
+    await run();
+
+    expect(log).toEqual([
+      "::warning title=PackageScanner::WordPress 6.9.1 in composer.lock lacks security fixes, update to 6.9.12. This does not fail the step.",
+    ]);
   });
 
   it("cannot form a command from a value in a file", async () => {

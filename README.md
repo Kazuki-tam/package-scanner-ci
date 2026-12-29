@@ -22,7 +22,7 @@ The hosted PackageScanner service is available at
 - publishes `analysis-id`, `malware-count`, `vulnerability-count`, and
   severity-specific vulnerability counts
 - warns when vulnerabilities could not be checked for some packages, and when a
-  declared version of Node.js, PHP or Python needs an update
+  declared version of Node.js, PHP, Python or WordPress needs an update
 - names the packages that fail the step in the log and the job summary, with the
   next step for each
 - can accept known vulnerabilities, with a reason and an expiry date, so that
@@ -107,7 +107,7 @@ dependencies only. The action then warns that the others were not checked. See
 | `package-json`                      | Optional `package.json` path relative to `working-directory`. Defaults to `package.json` when that file exists.                                                                                                                  |
 | `composer-lock`                     | Optional `composer.lock` path relative to `working-directory`. Defaults to the one next to the lockfile, or in `working-directory`, when it exists.                                                                              |
 | `python-lock`                       | Optional path to a `uv.lock`, `poetry.lock` or `requirements.txt`, relative to `working-directory`. Defaults to the first of them next to the lockfile, or in `working-directory`.                                               |
-| `dockerfile`                        | Optional Dockerfile path relative to `working-directory`, to check the versions of Node.js, PHP and Python in its base images. Never sent unless set.                                                                            |
+| `dockerfile`                        | Optional Dockerfile path relative to `working-directory`, to check the versions of Node.js, PHP, Python and WordPress in its base images. Never sent unless set.                                                                 |
 | `package-manager`                   | `npm`, `pnpm`, `yarn`, or `bun` when it cannot be inferred from the lockfile name.                                                                                                                                               |
 | `fail-on-malware`                   | Set to `false` to keep the step green even when malware is found. Default: `true`.                                                                                                                                               |
 | `fail-on-vulnerability-severity`    | Lowest vulnerability severity that fails the step: `off`, `low`, `moderate`, `high`, or `critical`. Default: `high`.                                                                                                             |
@@ -201,9 +201,9 @@ You can tune vulnerability-based failures with `fail-on-vulnerability-severity`:
 - `high`: fail on `high` or `critical`
 - `critical`: fail only on `critical`
 
-### Node.js, PHP, Python And The Package Manager
+### Node.js, PHP, Python, WordPress And The Package Manager
 
-The action warns when a declared version of Node.js, PHP or Python lacks security fixes or
+The action warns when a declared version of Node.js, PHP, Python or WordPress lacks security fixes or
 gets no more of them. This never fails the step. A version that could not be
 judged causes no warning. The versions come from:
 
@@ -212,6 +212,8 @@ judged causes no warning. The versions come from:
   `^8.2`, tells what the project accepts, not what runs
 - Python: the `.python-version` next to the file of Python, and the same Dockerfile.
   The range in a `uv.lock` or `poetry.lock` tells what the project accepts
+- WordPress itself: a `composer.lock` that installs it, and the same Dockerfile.
+  Plugins and themes are not checked
 - Node.js: `package.json`, and the same Dockerfile
 
 Set `dockerfile` only when the file holds no secrets, for example in `ENV` or

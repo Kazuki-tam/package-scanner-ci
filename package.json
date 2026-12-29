@@ -1,6 +1,6 @@
 {
   "name": "@packagescanner/github-action",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": false,
   "description": "Reusable GitHub Action that checks npm, Composer and PyPI dependencies through the PackageScanner CI API.",
   "keywords": [

@@ -196,12 +196,13 @@ Good to know:
 The packages of PyPI are checked for known malware and vulnerabilities. The metadata
 check is for npm only.
 
-### Check the Version of Node.js, PHP or Python
+### Check the Version of Node.js, PHP, Python or WordPress
 
-The action warns when the declared version of Node.js, PHP or Python needs an update. It
+The action warns when the declared version of Node.js, PHP, Python or WordPress needs an update. It
 does not fail the step. The version of PHP comes from the `.php-version` next to
 `composer.lock`, the one of Python from the `.python-version` next to its lockfile, and
-the one of Node.js from `package.json`. To check the base
+the one of Node.js from `package.json`. The version of WordPress itself comes from a
+`composer.lock` that installs it; plugins and themes are not checked. To check the base
 images of a Dockerfile as well, name it:
 
 ```yaml

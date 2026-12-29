@@ -26,7 +26,7 @@ inputs:
     required: false
     default: ""
   dockerfile:
-    description: "Path to a Dockerfile relative to working-directory, to check the versions of Node.js, PHP and Python in its base images. Never sent unless set. Check that it holds no secrets."
+    description: "Path to a Dockerfile relative to working-directory, to check the versions of Node.js, PHP, Python and WordPress in its base images. Never sent unless set. Check that it holds no secrets."
     required: false
     default: ""
   package-manager:

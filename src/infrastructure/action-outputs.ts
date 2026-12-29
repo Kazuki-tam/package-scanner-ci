@@ -323,7 +323,7 @@ export function writeGitHubStepSummary(
     ...(outdatedRuntimes.length > 0
       ? [
           "> [!WARNING]",
-          "> Outdated language versions, which do not fail the step:",
+          "> Outdated versions, which do not fail the step:",
           ">",
           ...outdatedRuntimes.map((description) => `> - ${toSafeMarkdownText(description)}`),
           "",
