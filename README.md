@@ -276,6 +276,9 @@ service the repository and the branch. Only `push`, `schedule`, and
 `workflow_dispatch` runs on the linked branch are saved. Pull requests are only
 checked.
 
+PackageScanner checks the packages of the latest saved scan again every day, so
+you need no scheduled workflow to hear of new vulnerabilities and malware.
+
 A scan that cannot be saved only causes a warning. The result of the scan alone
 decides whether the step passes, and a scan that fails the step is saved too.
 On pull requests, the action reads `privateScopes` from the pull request itself.
