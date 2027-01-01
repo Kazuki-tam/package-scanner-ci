@@ -228,9 +228,9 @@ Accept: application/json
 
 送信される可能性があるデータ:
 
-- 対応ロックファイルの生内容
-- `package.json` の生内容
-- `composer.lock` と、同じ場所にある `.php-version` の生内容
+- 対応ロックファイルの内容
+- `package.json` の内容
+- `composer.lock` と、同じ場所にある `.php-version` の内容
 - `uv.lock`、`poetry.lock`、`requirements.txt` のどれかと、同じ場所にある `.python-version` の内容
 - `wordpress-plugins` と `wordpress-themes` で指定したファイルの内容
 - `dockerfile` で指定した Dockerfile の生内容

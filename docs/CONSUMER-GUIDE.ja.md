@@ -519,9 +519,9 @@ GitHub Actions の `schedule` は UTC 基準です。チームの運用に合わ
 
 実行時に送信される可能性があるデータ:
 
-- 対応ロックファイルの生内容
-- `package.json` の生内容
-- `composer.lock` と、同じ場所にある `.php-version` の生内容
+- 対応ロックファイルの内容
+- `package.json` の内容
+- `composer.lock` と、同じ場所にある `.php-version` の内容
 - `uv.lock`、`poetry.lock`、`requirements.txt` のどれかと、同じ場所にある `.python-version` の内容
 - `dockerfile` で指定した Dockerfile の生内容
 - 推定または設定されたパッケージマネージャ
