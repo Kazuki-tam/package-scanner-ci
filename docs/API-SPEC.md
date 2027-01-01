@@ -242,8 +242,10 @@ Behavior:
   provided
 - `phpVersionContent` is the `.php-version` next to that `composer.lock`. It is
   included when the file exists and is not empty
-- `pythonLockContent` is included when a file of Python is found or explicitly provided.
-  User names, passwords and queries are removed from the addresses in it
+- `pythonLockContent` is included when a file of Python is found or explicitly provided
+- User names, passwords and queries are removed from the addresses in
+  `lockfileContent`, `packageJsonContent`, `composerLockContent` and
+  `pythonLockContent`
 - `pythonVersionContent` is the `.python-version` next to that file. It is included when
   the file exists and is not empty
 - `wordpressPluginsContent` and `wordpressThemesContent` are the files that
@@ -310,12 +312,11 @@ leaves their CI environment when this Action runs.
 
 The Action may transmit:
 
-- the raw contents of a supported lockfile
-- the raw contents of `package.json`
-- the raw contents of `composer.lock`, and of the `.php-version` next to it
-- the contents of a `uv.lock`, `poetry.lock` or `requirements.txt`, without the user
-  names, passwords and queries in its addresses, and of the `.python-version` next
-  to it
+- the contents of a supported lockfile
+- the contents of `package.json`
+- the contents of `composer.lock`, and of the `.php-version` next to it
+- the contents of a `uv.lock`, `poetry.lock` or `requirements.txt`, and of the
+  `.python-version` next to it
 - the contents of the files that `wordpress-plugins` and `wordpress-themes` name
 - the raw contents of the Dockerfile that `dockerfile` names
 - the inferred or configured package manager
@@ -324,6 +325,11 @@ The Action may transmit:
 - with `save-to-project`: `project` and `privateScopes` from
   `.package-scanner.json` and, for runs that can be saved, a short-lived token
   from GitHub that names the repository, the branch, and the run
+
+User names, passwords and queries in addresses, such as the token in
+`git+https://user:token@github.com/acme/app.git`, are removed from `package.json`
+and the lockfiles before they are sent. Nothing else in them is looked at, so keep
+secrets out of files that you commit.
 
 The Action does not read arbitrary files outside the GitHub workspace.
 

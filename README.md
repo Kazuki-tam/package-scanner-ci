@@ -355,12 +355,11 @@ notifications, or custom deployment gates from workflow logic.
 
 When this action runs, it may transmit:
 
-- the raw contents of a supported lockfile
-- the raw contents of `package.json`
-- the raw contents of `composer.lock`, and of the `.php-version` next to it
-- the contents of a `uv.lock`, `poetry.lock` or `requirements.txt`, without the user
-  names, passwords and queries in its addresses, and of the `.python-version` next
-  to it
+- the contents of a supported lockfile
+- the contents of `package.json`
+- the contents of `composer.lock`, and of the `.php-version` next to it
+- the contents of a `uv.lock`, `poetry.lock` or `requirements.txt`, and of the
+  `.python-version` next to it
 - the contents of the files that `wordpress-plugins` and `wordpress-themes` name
 - the raw contents of the Dockerfile that `dockerfile` names
 - the inferred or configured package manager
@@ -369,6 +368,11 @@ When this action runs, it may transmit:
 - with `save-to-project`: `project` and `privateScopes` from
   `.package-scanner.json` and, for runs that can be saved, a short-lived token
   from GitHub that names the repository, the branch, and the run
+
+User names, passwords and queries in addresses, such as the token in
+`git+https://user:token@github.com/acme/app.git`, are removed from `package.json`
+and the lockfiles before they are sent. Nothing else in them is looked at, so keep
+secrets out of files that you commit.
 
 This action always sends data to the hosted PackageScanner service at
 `https://www.package-scanner.dev`.

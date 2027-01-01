@@ -41,7 +41,7 @@ export function resolvePythonInput(dir, env, { existsSync = fs.existsSync, readF
         }
         const pythonVersion = read(pathModule.join(pathModule.dirname(relativePath), ".python-version"));
         return {
-            pythonLockContent: removeCredentials(content),
+            pythonLockContent: content,
             // The service refuses a request with an empty file.
             pythonVersionContent: pythonVersion?.trim() ? pythonVersion : undefined,
             directory: pathModule.dirname(absolutePath),
@@ -63,22 +63,6 @@ function hasRequirementLine(content) {
     return content.split(/[\n\r\u2028\u2029]/).some((line) => {
         const text = line.trimStart();
         return text !== "" && !text.startsWith("#");
-    });
-}
-/**
- * Takes user names, passwords and queries out of addresses, such as that of a private index in a
- * requirements.txt. The service needs none of them.
- */
-export function removeCredentials(content) {
-    // First on their own, because a password can hold the characters that end an address below.
-    const withoutUsers = content.replace(/:\/\/[^\s/"]*@/g, "://");
-    return withoutUsers.replace(/[^\s"']+/g, (word) => {
-        if (!word.includes("://")) {
-            return word;
-        }
-        const [address, ...fragment] = word.split("#");
-        const [location] = address.split("?");
-        return [location, ...fragment].join("#");
     });
 }
 //# sourceMappingURL=python-input.js.map

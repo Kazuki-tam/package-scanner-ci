@@ -1,6 +1,7 @@
 import { isWordPressList } from "../domain/ecosystem.js";
 import { normalizePackageManager, WORDPRESS_LIST_COMMANDS, } from "../domain/lockfile.js";
 import { getTrimmedEnv } from "./action-inputs.js";
+import { removeCredentials } from "./credentials.js";
 export const DEFAULT_API_BASE_URL = "https://www.package-scanner.dev";
 export const ANALYZE_REQUEST_TIMEOUT_MS = 120_000;
 function normalizeApiBaseUrl(baseUrl) {
@@ -52,20 +53,20 @@ export function createRequestBody({ lockfileContent, manager, packageJsonContent
     }
     const body = {};
     if (lockfileContent) {
-        body.lockfileContent = lockfileContent;
+        body.lockfileContent = removeCredentials(lockfileContent);
         body.manager = normalizedManager;
     }
     if (packageJsonContent) {
-        body.packageJsonContent = packageJsonContent;
+        body.packageJsonContent = removeCredentials(packageJsonContent);
     }
     if (composerLockContent) {
-        body.composerLockContent = composerLockContent;
+        body.composerLockContent = removeCredentials(composerLockContent);
     }
     if (phpVersionContent) {
         body.phpVersionContent = phpVersionContent;
     }
     if (pythonLockContent) {
-        body.pythonLockContent = pythonLockContent;
+        body.pythonLockContent = removeCredentials(pythonLockContent);
     }
     if (pythonVersionContent) {
         body.pythonVersionContent = pythonVersionContent;
