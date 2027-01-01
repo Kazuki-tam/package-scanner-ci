@@ -7,6 +7,8 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+## [1.6.1] - 2027-01-01
+
 ### Security
 
 - user names, passwords and queries are removed from the addresses in `package.json`, the
@@ -287,7 +289,8 @@ is unchanged.
   `https://www.package-scanner.dev`
 - sanitize API-derived values before writing them to `GITHUB_STEP_SUMMARY`
 
-[Unreleased]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/Kazuki-tam/package-scanner-ci/compare/v1.4.1...v1.5.0
