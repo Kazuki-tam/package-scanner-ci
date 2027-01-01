@@ -157,6 +157,27 @@ describe("ci-api helpers", () => {
     );
   });
 
+  it("takes credentials out of the addresses in every file of packages", () => {
+    const content = '{"a":"git+https://user:secret@git.example/a.git?token=secret#v1"}';
+    const expected = '{"a":"git+https://git.example/a.git#v1"}';
+
+    expect(
+      createRequestBody({
+        lockfileContent: content,
+        manager: "npm",
+        packageJsonContent: content,
+        composerLockContent: content,
+        pythonLockContent: content,
+      }),
+    ).toEqual({
+      lockfileContent: expected,
+      manager: "npm",
+      packageJsonContent: expected,
+      composerLockContent: expected,
+      pythonLockContent: expected,
+    });
+  });
+
   it("defaults the API URL when the env var is missing", () => {
     expect(getApiUrl({})).toBe(`${DEFAULT_API_BASE_URL}/api/ci/analyze`);
   });

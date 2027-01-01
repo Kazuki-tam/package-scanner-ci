@@ -187,7 +187,8 @@ Accept: application/json
 - `packageJsonContent` は、`package.json` が見つかった場合または明示指定された場合に含まれます
 - `composerLockContent` は、`composer.lock` が見つかった場合または明示指定された場合に含まれます
 - `phpVersionContent` は、その `composer.lock` と同じ場所にある `.php-version` の内容です。ファイルが存在し、空でないときに含まれます
-- `pythonLockContent` は、Python のファイルが見つかった場合または明示指定された場合に含まれます。ファイル内の URL にあるユーザー名、パスワード、クエリは取り除きます
+- `pythonLockContent` は、Python のファイルが見つかった場合または明示指定された場合に含まれます
+- `lockfileContent`、`packageJsonContent`、`composerLockContent`、`pythonLockContent` では、URL にあるユーザー名、パスワード、クエリを取り除きます
 - `pythonVersionContent` は、そのファイルと同じ場所にある `.python-version` の内容です。ファイルが存在し、空でないときに含まれます
 - `wordpressPluginsContent` と `wordpressThemesContent` は、`wordpress-plugins` と `wordpress-themes` で指定したファイルの内容です
 - `dockerfileContent` は `dockerfile` を指定したときだけ含まれます
@@ -230,13 +231,15 @@ Accept: application/json
 - 対応ロックファイルの生内容
 - `package.json` の生内容
 - `composer.lock` と、同じ場所にある `.php-version` の生内容
-- `uv.lock`、`poetry.lock`、`requirements.txt` のどれかと、同じ場所にある `.python-version` の内容。ファイル内の URL にあるユーザー名、パスワード、クエリは、送る前に取り除きます
+- `uv.lock`、`poetry.lock`、`requirements.txt` のどれかと、同じ場所にある `.python-version` の内容
 - `wordpress-plugins` と `wordpress-themes` で指定したファイルの内容
 - `dockerfile` で指定した Dockerfile の生内容
 - 推定または設定された package manager
 - metadata-check フラグ
 - `accepted-vulnerabilities` で指定したファイルの内容（理由を含む）
 - `save-to-project` を使う場合は、`.package-scanner.json` の `project` と `privateScopes`。保存の対象になる実行では、リポジトリ、ブランチ、実行を示す、GitHub が発行した短時間有効なトークンも送ります
+
+`package.json` とロックファイルでは、`git+https://user:token@github.com/acme/app.git` のトークンのように、URL にあるユーザー名、パスワード、クエリを、送る前に取り除きます。ほかの部分は調べないので、コミットするファイルに秘密の情報を書くのは避けてください。
 
 この Action は GitHub workspace 外の任意ファイルを読み取りません。
 

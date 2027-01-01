@@ -522,12 +522,14 @@ GitHub Actions の `schedule` は UTC 基準です。チームの運用に合わ
 - 対応ロックファイルの生内容
 - `package.json` の生内容
 - `composer.lock` と、同じ場所にある `.php-version` の生内容
-- `uv.lock`、`poetry.lock`、`requirements.txt` のどれかと、同じ場所にある `.python-version` の内容。ファイル内の URL にあるユーザー名、パスワード、クエリは、送る前に取り除きます
+- `uv.lock`、`poetry.lock`、`requirements.txt` のどれかと、同じ場所にある `.python-version` の内容
 - `dockerfile` で指定した Dockerfile の生内容
 - 推定または設定されたパッケージマネージャ
 - metadata-check フラグ
 - `accepted-vulnerabilities` で指定したファイルの内容（理由を含む）
 - `save-to-project` を使う場合は、`.package-scanner.json` の `project` と `privateScopes`。保存の対象になる実行では、リポジトリ、ブランチ、実行を示す、GitHub が発行した短時間有効なトークンも送ります
+
+`package.json` とロックファイルでは、`git+https://user:token@github.com/acme/app.git` のトークンのように、URL にあるユーザー名、パスワード、クエリを、送る前に取り除きます。ほかの部分は調べないので、コミットするファイルに秘密の情報を書くのは避けてください。
 
 パスはチェックアウト済み GitHub workspace 内に収まっていなければなりません。絶対パスや workspace 外へのパストラバーサルは拒否されます。
 

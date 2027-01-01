@@ -7,6 +7,14 @@ versioning for its public GitHub Action behavior.
 
 ## [Unreleased]
 
+### Security
+
+- user names, passwords and queries are removed from the addresses in `package.json`, the
+  lockfiles of npm, pnpm, Yarn and Bun, and `composer.lock` before they are sent, as they
+  already were in the files of Python. A dependency such as
+  `git+https://user:token@github.com/acme/app.git` sent its token to the service before.
+  If one of your files holds such a token, replace the token
+
 ### Fixed
 
 - a `requirements.txt` that nobody named and that holds nothing but line ends, such as

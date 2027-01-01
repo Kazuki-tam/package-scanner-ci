@@ -45,6 +45,8 @@ Current hardening measures in this repository include:
 - accepting only `npm`, `pnpm`, `yarn`, and `bun` as `package-manager`
 - naming the scopes that `.package-scanner.json` marks as private in a warning,
   because a pull request can add one to keep a package from being looked up
+- removing user names, passwords and queries from the addresses in `package.json` and
+  the lockfiles before sending them
 - sending a Dockerfile only when the workflow names it, because it can hold secrets
 - timing out analysis requests after 120 seconds
 - validating GitHub Actions output values before writing to `GITHUB_OUTPUT`

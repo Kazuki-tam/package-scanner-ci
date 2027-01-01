@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { runPackageScannerAction } from "./index.js";
-import { removeCredentials } from "./infrastructure/python-input.js";
+import { removeCredentials } from "./infrastructure/credentials.js";
 
 const UV_LOCK = 'version = 1\n[[package]]\nname = "flask"\nversion = "3.1.2"\n';
 const REQUIREMENTS = "flask==3.1.2\n";
