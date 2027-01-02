@@ -2,4 +2,4 @@
 packages:
   - "."
 # shk-managed npm-hardening
-minimumReleaseAge: 1440
+minimumReleaseAge: 10080

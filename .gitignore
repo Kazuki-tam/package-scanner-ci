@@ -30,3 +30,9 @@ credentials.json
 # OS and editor noise
 .DS_Store
 *.log
+
+# shk: appended required patterns
+secrets/**
+credentials/**
+*.mobileprovision
+*.shk-map

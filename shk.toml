@@ -42,6 +42,10 @@ max_file_size_bytes = 1048576
 binary_detection_bytes = 8192
 follow_symlinks = false
 include_binary = false
+# artifact_exclude applies only to `shk scan --artifacts`, matched relative to
+# the scanned directory. Omit it for the built-in defaults (.git/, node_modules/, media, fonts).
+# artifact_exclude = ["**/*.map"]
+artifact_max_file_size_bytes = 33554432
 
 [rules]
 secrets = true
@@ -50,6 +54,9 @@ pii_languages = ["en", "ja"]
 env = true
 internal_terms = false
 ai_context = true
+# .env.schema resolvers whose arguments are entry names, not values.
+# Case-sensitive. Empty reports pass("…"), exec("…"), awsSecret("…").
+trusted_resolvers = []
 
 [thresholds]
 default_fail_on = "high"
@@ -63,11 +70,37 @@ redaction = "match"
 # preserve_prefix = 4 # only when redaction = "partial"
 # preserve_suffix = 4
 
+# Mask tool output in AI post hooks instead of only warning (Claude Code, Codex, Copilot CLI).
+# [hooks]
+# mask_tool_output = true
+
 [action_guard]
 enabled = true
 profile = "recommended" # minimal | recommended | strict
-allow = []
+# The guard takes a path with "credentials" or "token" in it for a file of secrets. These are the
+# sources that remove credentials from addresses and ask GitHub for the token of a run, their tests
+# and their build. They hold no secret.
+allow = [
+  "Read(*/src/infrastructure/credentials.ts)",
+  "Write(*/src/infrastructure/credentials.ts)",
+  "Edit(*/src/infrastructure/credentials.ts)",
+  "Read(*/src/infrastructure/credentials.test.ts)",
+  "Write(*/src/infrastructure/credentials.test.ts)",
+  "Edit(*/src/infrastructure/credentials.test.ts)",
+  "Read(*/src/infrastructure/workflow-token.ts)",
+  "Write(*/src/infrastructure/workflow-token.ts)",
+  "Edit(*/src/infrastructure/workflow-token.ts)",
+  "Read(*/dist/infrastructure/credentials.*)",
+  "Write(*/dist/infrastructure/credentials.*)",
+  "Edit(*/dist/infrastructure/credentials.*)",
+  "Read(*/dist/infrastructure/workflow-token.*)",
+  "Write(*/dist/infrastructure/workflow-token.*)",
+  "Edit(*/dist/infrastructure/workflow-token.*)",
+]
 deny = []
+# AI agent writes to shk.toml, .shk/ and AI hook settings: ask | deny | allow.
+# Applies even when the action guard is disabled.
+protected_config = "ask"
 
 # Project-specific sensitive terms. Patterns use Rust regex syntax.
 # [[custom_rules]]
@@ -89,7 +122,16 @@ required_patterns = [
   "*.p12",
   "*.mobileprovision",
   "*.log",
+  "*.shk-map",
 ]
+
+# Native env secret store (default: OS keyring). Opt in to 1Password for team vault sharing.
+# [env]
+# secret_store = "keyring" # keyring | 1password
+# project_id = "acme/backend-api" # required when secret_store = "1password"
+# redact_output = "auto" # auto | always | never: redact decrypted values in `shk env run` output
+# [env.onepassword]
+# vault = "shk-project-keys" # required when secret_store = "1password"
 
 # Allowlist / inline suppressions (spec §5.3). Prefer path-scoped rows; use value_hash only as an equality fingerprint.
 # Inline: # shk-ignore-next-line <rule_id>

@@ -5,11 +5,11 @@
         "_shk_managed": true,
         "hooks": [
           {
-            "command": "shk scan --hook-mode claude-code --post",
+            "command": "shk scan \"${CLAUDE_PROJECT_DIR:-.}\" --hook-mode claude-code --post",
             "type": "command"
           }
         ],
-        "matcher": "WebFetch|WebSearch|Bash|mcp__.*|Skill|Agent"
+        "matcher": "WebFetch|WebSearch|Bash|Grep|Glob|Read|mcp__.*|Skill|Agent|Task"
       }
     ],
     "PreToolUse": [
@@ -17,11 +17,12 @@
         "_shk_managed": true,
         "hooks": [
           {
-            "command": "shk scan --hook-mode claude-code",
+            "command": "shk scan \"${CLAUDE_PROJECT_DIR:-.}\" --hook-mode claude-code",
+            "onFailure": "block",
             "type": "command"
           }
         ],
-        "matcher": "Read|Write|Bash|WebFetch|mcp__.*"
+        "matcher": "Read|Write|Edit|MultiEdit|NotebookEdit|Bash|Grep|Glob|WebFetch|WebSearch|Agent|Task|mcp__.*"
       }
     ],
     "UserPromptSubmit": [
@@ -29,7 +30,8 @@
         "_shk_managed": true,
         "hooks": [
           {
-            "command": "shk scan --hook-mode claude-code --fail-on medium",
+            "command": "shk scan \"${CLAUDE_PROJECT_DIR:-.}\" --hook-mode claude-code --fail-on medium",
+            "onFailure": "block",
             "type": "command"
           }
         ]

@@ -5,6 +5,8 @@
     "node_modules/**",
     "coverage/**",
     "pnpm-lock.yaml",
-    ".pnpm-store/**"
+    ".pnpm-store/**",
+    ".agents/skills/shk/**",
+    ".claude/skills/shk/**"
   ]
 }

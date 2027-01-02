@@ -1,8 +1,7 @@
-# shk-managed-start
 [features]
 hooks = true
 
-
+# shk-managed-start
 [[hooks.PreToolUse]]
 matcher = ".*"
 timeout = 30
