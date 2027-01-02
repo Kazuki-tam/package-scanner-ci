@@ -1,0 +1,11 @@
+# Changes to these files need a review of their owner, because they decide what the scan covers and
+# whether it passes. The ruleset of main asks for it. The last line that fits a file counts, so keep
+# these below broader ones.
+
+# The project and the private scopes: a name in one is not looked up.
+# When a workflow passes a list to accepted-vulnerabilities, add its path here as well.
+.package-scanner.json   @Kazuki-tam
+
+# Without these two, a change could take the scan or this list away.
+/.github/CODEOWNERS     @Kazuki-tam
+/.github/workflows/     @Kazuki-tam
