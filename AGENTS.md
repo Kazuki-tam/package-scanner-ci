@@ -51,6 +51,15 @@ Treat this file as the primary maintenance guide for the repository, and keep `C
 - After the release PR merges, create an annotated tag `vX.Y.Z` on the merge commit, then create the GitHub release from that tag using the matching `CHANGELOG.md` section.
 - Publish or move the major tag such as `v1` only after confirming the checked-in build output matches the release commit.
 
+## shk
+
+`shk.toml`, the skill in `.agents/skills/shk/` and `.claude/skills/shk/`, and the hooks in `.claude/settings.json`, `.codex/config.toml` and `.cursor/hooks.json` belong to [shk](https://github.com/Kazuki-tam/security-harness-kit). It keeps an agent from reading secrets and scans what it reads and sends.
+
+- Do not edit the skill and the hooks by hand. After an update of `shk`: `shk skills install --force` and `shk hooks install-ai`, each with `--tool claude-code`, `--tool codex` and `--tool cursor`.
+- The hooks call `shk`. Without it, Claude Code refuses the tools that they guard.
+- `[action_guard].allow` in `shk.toml` names the sources about credentials and the token of a workflow, which the guard would take for files of secrets. Add no pattern there that also fits a real one.
+- `minimumReleaseAge` in `pnpm-workspace.yaml` keeps pnpm from resolving a release that is younger than 7 days. Do not lower it.
+
 ## Project-specific conventions
 
 - Keep the runtime action thin; push decision logic into small testable modules under `src/`.

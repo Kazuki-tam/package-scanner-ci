@@ -1,9 +1,23 @@
 {
   "hooks": {
+    "afterMCPExecution": [
+      {
+        "_shk_managed": true,
+        "command": "shk scan \"${CURSOR_PROJECT_DIR:-.}\" --hook-mode cursor --post",
+        "timeout": 30
+      }
+    ],
+    "afterShellExecution": [
+      {
+        "_shk_managed": true,
+        "command": "shk scan \"${CURSOR_PROJECT_DIR:-.}\" --hook-mode cursor --post",
+        "timeout": 30
+      }
+    ],
     "beforeMCPExecution": [
       {
         "_shk_managed": true,
-        "command": "shk scan --hook-mode cursor",
+        "command": "shk scan \"${CURSOR_PROJECT_DIR:-.}\" --hook-mode cursor",
         "failClosed": false,
         "timeout": 30
       }
@@ -11,7 +25,7 @@
     "beforeReadFile": [
       {
         "_shk_managed": true,
-        "command": "shk scan --hook-mode cursor",
+        "command": "shk scan \"${CURSOR_PROJECT_DIR:-.}\" --hook-mode cursor",
         "failClosed": false,
         "timeout": 30
       }
@@ -19,7 +33,7 @@
     "beforeShellExecution": [
       {
         "_shk_managed": true,
-        "command": "shk scan --hook-mode cursor",
+        "command": "shk scan \"${CURSOR_PROJECT_DIR:-.}\" --hook-mode cursor",
         "failClosed": false,
         "timeout": 30
       }
@@ -27,7 +41,15 @@
     "beforeSubmitPrompt": [
       {
         "_shk_managed": true,
-        "command": "shk scan --hook-mode cursor --fail-on medium",
+        "command": "shk scan \"${CURSOR_PROJECT_DIR:-.}\" --hook-mode cursor --fail-on medium",
+        "failClosed": false,
+        "timeout": 30
+      }
+    ],
+    "preToolUse": [
+      {
+        "_shk_managed": true,
+        "command": "shk scan \"${CURSOR_PROJECT_DIR:-.}\" --hook-mode cursor",
         "failClosed": false,
         "timeout": 30
       }
